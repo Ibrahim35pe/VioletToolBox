@@ -131,7 +131,7 @@ VioletToolBox صندوق أدوات مخصص لمطوري أجهزة Android و�
 ```powershell
 dotnet --info
 dotnet restore VioletToolBox.sln --runtime win-x64 -p:SelfContained=true
-dotnet build VioletToolBox.sln --configuration Release --runtime win-x64 -p:SelfContained=true --no-restore
+dotnet build VioletToolBox.sln --configuration Release --no-restore
 ```
 
 ### إنشاء نسخة Windows x64 مستقلة
