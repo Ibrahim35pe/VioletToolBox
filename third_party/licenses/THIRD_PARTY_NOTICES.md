@@ -21,3 +21,10 @@ No shared AVB private key is distributed. AVB keys are generated locally per Win
 - magiskboot binary and corresponding source archive: https://github.com/deserthouse/magiskboot-build/releases/tag/magiskboot-v27.0.27002-r1
 
 The build artifact includes the exact aria2 1.37.0 source archive under `licenses/source/aria2-1.37.0.tar.gz`, verified against SHA-256 `8e7021c6d5e8f8240c9cc19482e0c8589540836747744724d86bf8af5a21f0e8`, and the corresponding magiskboot source archive under `licenses/source/`, along with the relevant license texts.
+
+## Managed application dependencies
+
+The application and Payload Dumper both reference SharpCompress 0.50.12. This is newer than the patched 0.48.0 release for GHSA-6c8g-7p36-r338 / CVE-2026-44788. The workflow restores and builds both projects together so API compatibility is checked on every run.
+
+Advisory: https://github.com/advisories/GHSA-6c8g-7p36-r338
+NuGet package: https://www.nuget.org/packages/SharpCompress/0.50.12
