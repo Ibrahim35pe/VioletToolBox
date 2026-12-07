@@ -9833,11 +9833,8 @@ namespace WpfApp1
                     deviceDetected = true;
                 }
 
-                // 检测到设备处于fastboot模式后，自动停止设备检测
-                // 创建一个模拟的按钮对象来调用Button_Click_1方法（停止检测设备）
-                var simulatedStopButton = new System.Windows.Controls.Button();
-                simulatedStopButton.Content = "停止检测设备";
-                Button_Click_1(simulatedStopButton, null);
+                // 暂停后台设备轮询，但不要终止正在使用的 Fastboot 工具进程。
+                HandleStopDeviceDetection(terminateRunningTools: false);
 
                 bootflash.Value = 10; // 设备检测完成
                 bootflash.Value = 20;
@@ -9866,15 +9863,16 @@ namespace WpfApp1
                         
                         string rebootResult = await ExecuteFastbootCommandWithSerial(fastbootPath, "reboot", targetDeviceSerial);
                         
-                        if (string.IsNullOrEmpty(rebootResult) ||
-                            rebootResult.Contains("finished", StringComparison.OrdinalIgnoreCase) ||
+                        if (rebootResult.Contains("finished", StringComparison.OrdinalIgnoreCase) ||
                             rebootResult.Contains("OKAY", StringComparison.OrdinalIgnoreCase))
                         {
+                            LogSimpleStatus("[OK] Fastboot أرسل تأكيد إعادة التشغيل.");
                         }
                         else
                         {
-                            // 如果重启失败，显示错误信息
-                            LogSimpleStatus($"[警告] 重启命令状态未知 | {GetFastbootErrorSummary(rebootResult)}");
+                            LogSimpleStatus(
+                                $"[تحذير] نجاح كتابة الصورة مؤكد، لكن إعادة التشغيل غير مؤكدة. " +
+                                $"افحص الجهاز يدويًا قبل أي محاولة أخرى. {GetFastbootErrorSummary(rebootResult)}");
                         }
                         
                         // 在执行完fastboot reboot命令后终止所有fastboot.exe进程
@@ -9887,11 +9885,8 @@ namespace WpfApp1
                     LogSimpleStatus($"任务结束,耗时{totalStopwatch.Elapsed.TotalSeconds:F1}秒.");
                     await Task.Delay(2000); // 显示完成状态2秒
                     
-                    // 镜像刷入完成后，自动开始设备检测
-                    // 创建一个模拟的按钮对象来调用Button_Click_1方法（开始检测设备）
-                    var simulatedStartButton = new System.Windows.Controls.Button();
-                    simulatedStartButton.Content = "开始检测设备";
-                    Button_Click_1(simulatedStartButton, null);
+                    // 刷写流程结束后恢复设备状态监控。
+                    HandleStartDeviceDetection();
                     
                     // 刷写完成后进度条不隐藏，只重置为0
                     bootflash.Value = 0;
@@ -9906,20 +9901,13 @@ namespace WpfApp1
                 }
                 else
                 {
-                    LogSimpleStatus($"[警告] Fastboot 未返回明确结果 | {GetFastbootErrorSummary(flashResult)}");
-                    // 如果没有明确的成功或失败标识，假设成功
-                    bootflash.Value = 100;
-                    await Task.Delay(2000);
-                    
-                    // 镜像刷入完成后，自动开始设备检测
-                    // 创建一个模拟的按钮对象来调用Button_Click_1方法（开始检测设备）
-                    var simulatedStartButton = new System.Windows.Controls.Button();
-                    simulatedStartButton.Content = "开始检测设备";
-                    Button_Click_1(simulatedStartButton, null);
-                    
-                    // 完成后不隐藏进度条，只重置为0
+                    LogSimpleStatus(
+                        $"[未 مؤكد] Fastboot لم يؤكد نجاح الكتابة للقسم {selectedPartition}. " +
+                        $"لا تعتبر الصورة مفلشة ولا تعاود المحاولة قبل مراجعة سجل Fastboot والتحقق من حالة الجهاز. " +
+                        $"{GetFastbootErrorSummary(flashResult)}");
                     bootflash.Value = 0;
                     UpdateTransferRateText("0MB/s");
+                    HandleStartDeviceDetection();
                 }
             }
             catch (Exception ex)
@@ -9968,48 +9956,67 @@ namespace WpfApp1
 
                 return await Task.Run(() =>
                 {
-                    object nativeOutputLock = new object();
+                    object outputLock = new object();
+                    bool hasError = false;
                     bool hasNativeProgressLine = false;
+                    var outputBuilder = new StringBuilder();
 
-                    void ShowNativeFastbootLine(string line)
+                    void AppendOutput(string line, bool errorStream)
                     {
-                        if (!showNativeOutput) return;
+                        if (string.IsNullOrEmpty(line)) return;
 
-                        bool isTransferProgress = Regex.IsMatch(
-                            line,
-                            @"\(\d+(?:\.\d+)?%\).*\b(?:B/s|KB/s|MB/s|GB/s)\b",
-                            RegexOptions.IgnoreCase);
-
-                        lock (nativeOutputLock)
+                        lock (outputLock)
                         {
-                            if (isTransferProgress)
+                            outputBuilder.AppendLine(line);
+                            fastbootCompleteLog.AppendLine(
+                                $"[{DateTime.Now:HH:mm:ss}] [FASTBOOT {(errorStream ? "ERROR" : "OUTPUT")}] {line}");
+
+                            if (line.Contains("FAILED", StringComparison.OrdinalIgnoreCase) ||
+                                line.Contains("error", StringComparison.OrdinalIgnoreCase) ||
+                                line.Contains("cannot", StringComparison.OrdinalIgnoreCase) ||
+                                line.Contains("invalid", StringComparison.OrdinalIgnoreCase))
                             {
-                                if (hasNativeProgressLine)
+                                hasError = true;
+                            }
+                        }
+
+                        if (showNativeOutput)
+                        {
+                            bool isTransferProgress = Regex.IsMatch(
+                                line,
+                                @"\(\d+(?:\.\d+)?%\).*\b(?:B/s|KB/s|MB/s|GB/s)\b",
+                                RegexOptions.IgnoreCase);
+
+                            lock (outputLock)
+                            {
+                                if (isTransferProgress)
                                 {
-                                    UpdateFlashNativeProgress(line);
+                                    if (hasNativeProgressLine)
+                                    {
+                                        UpdateFlashNativeProgress(line);
+                                    }
+                                    else
+                                    {
+                                        AppendFlashNativeProgress(line);
+                                    }
                                 }
                                 else
                                 {
-                                    AppendFlashNativeProgress(line);
+                                    AppendToFlashLogTextBox(line);
                                 }
-                            }
-                            else
-                            {
-                                AppendToFlashLogTextBox(line);
-                            }
 
-                            hasNativeProgressLine = isTransferProgress;
+                                hasNativeProgressLine = isTransferProgress;
+                            }
                         }
+
+                        ParseProgressAndUpdateBar(line);
                     }
 
-                    // 使用指定的设备序列号，添加 -s 参数
-                    string finalArguments = arguments;
-                    if (!string.IsNullOrEmpty(deviceSerial))
-                    {
-                        finalArguments = $"-s {deviceSerial} {arguments}";
-                    }
-                    
-                    var process = new Process
+                    string finalArguments = string.IsNullOrWhiteSpace(deviceSerial)
+                        ? arguments
+                        : $"-s {deviceSerial} {arguments}";
+
+                    using var process = new Process
                     {
                         StartInfo = new ProcessStartInfo
                         {
@@ -10021,79 +10028,44 @@ namespace WpfApp1
                             CreateNoWindow = true
                         }
                     };
-                    
-                    StringBuilder outputBuilder = new StringBuilder();
-                    bool hasError = false;
-                    
-                    // 实时读取输出并解析百分比
-                    process.OutputDataReceived += (sender, e) =>
-                    {
-                        if (!string.IsNullOrEmpty(e.Data))
-                        {
-                            outputBuilder.AppendLine(e.Data);
-                            ShowNativeFastbootLine(e.Data);
 
-                            // 将fastboot输出记录到全局日志中
-                            fastbootCompleteLog.AppendLine($"[{DateTime.Now:HH:mm:ss}] [FASTBOOT OUTPUT] {e.Data}");
-                            
-                            // 检测错误关键字
-                            if (e.Data.ToLower().Contains("error"))
-                            {
-                                hasError = true;
-                            }
-                            
-                            // 解析百分比并更新进度条
-                            ParseProgressAndUpdateBar(e.Data);
-                        }
-                    };
-                    
-                    process.ErrorDataReceived += (sender, e) =>
-                    {
-                        if (!string.IsNullOrEmpty(e.Data))
-                        {
-                            outputBuilder.AppendLine(e.Data);
-                            ShowNativeFastbootLine(e.Data);
+                    process.OutputDataReceived += (_, e) => AppendOutput(e.Data ?? string.Empty, false);
+                    process.ErrorDataReceived += (_, e) => AppendOutput(e.Data ?? string.Empty, true);
 
-                            // 将fastboot错误输出记录到全局日志中
-                            fastbootCompleteLog.AppendLine($"[{DateTime.Now:HH:mm:ss}] [FASTBOOT ERROR] {e.Data}");
-                            
-                            // 检测是否为真正的错误信息
-                            bool isRealError = e.Data.ToLower().Contains("error") || 
-                                             e.Data.ToLower().Contains("failed") || 
-                                             e.Data.ToLower().Contains("cannot") ||
-                                             e.Data.ToLower().Contains("invalid");
-                            
-                            // 如果是真正的错误，添加错误前缀；否则正常显示
-                            if (isRealError)
-                            {
-                                hasError = true;
-                            }
-                            
-                            // 解析百分比并更新进度条
-                            ParseProgressAndUpdateBar(e.Data);
-                        }
-                    };
-                    
-                    process.Start();
+                    if (!process.Start())
+                    {
+                        return "ERROR_DETECTED\nFastboot process could not be started.";
+                    }
+
                     process.BeginOutputReadLine();
                     process.BeginErrorReadLine();
                     process.WaitForExit();
-                    
-                    string result = outputBuilder.ToString();
-                    
-                    // 如果检测到错误，在返回值中标记
+
+                    // WaitForExit() after the asynchronous readers ensures their final events are drained.
+                    int exitCode = process.ExitCode;
+                    string result;
+                    lock (outputLock)
+                    {
+                        result = outputBuilder.ToString();
+                        if (exitCode != 0)
+                        {
+                            hasError = true;
+                            result += Environment.NewLine + $"Fastboot process exit code: {exitCode}";
+                        }
+                    }
+
                     if (hasError)
                     {
-                        result = "ERROR_DETECTED\n" + result;
+                        return "ERROR_DETECTED\n" + result;
                     }
-                    
+
                     return result;
                 });
             }
             catch (Exception ex)
             {
-                LogSimpleStatus($"执行命令失败: {ex.Message}");
-                return $"执行命令失败: {ex.Message}";
+                LogSimpleStatus($"执行 Fastboot 命令失败: {ex.Message}");
+                return $"ERROR_DETECTED\nFastboot process error: {ex.Message}";
             }
         }
 
@@ -11790,16 +11762,12 @@ namespace WpfApp1
                             ($"[{fastbootSerial}]", "Purple", true));
                     }
                     
-                    // 如果检测到设备处于Fastboot状态，先停止设备检测
+                    // 暂停设备轮询但保留当前 Fastboot 工具进程，避免并发检测干扰刷写。
                     if (currentConnectionType == "Fastboot")
                     {
-                        var simulatedStopButton = new System.Windows.Controls.Button
-                        {
-                            Content = "停止检测设备"
-                        };
-                        Button_Click_1(simulatedStopButton, new RoutedEventArgs());
+                        HandleStopDeviceDetection(terminateRunningTools: false);
                         shouldResumeDeviceDetection = true;
-                        LogToFastboot("委托主页停止异步设备检测...Done", "Green");
+                        LogToFastboot("已暂停后台设备检测，准备执行分区写入。", "Green");
                     }
                     
                     // 根据是否有小米线刷脚本和设备连接状态选择写入方式
@@ -11866,12 +11834,8 @@ namespace WpfApp1
                     EndFastbootVisualizationOperation(operationCancellation);
                     if (shouldResumeDeviceDetection)
                     {
-                        var simulatedStartButton = new System.Windows.Controls.Button
-                        {
-                            Content = "开始检测设备"
-                        };
-                        Button_Click_1(simulatedStartButton, new RoutedEventArgs());
-                        LogToFastboot("委托主页开始异步设备检测...Done", "Green");
+                        HandleStartDeviceDetection();
+                        LogToFastboot("تمت استعادة مراقبة الأجهزة بعد انتهاء مهمة التفليش.", "Green");
                     }
                 }
             }
