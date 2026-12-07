@@ -47,7 +47,12 @@ jobs:
             "artifacts/VioletToolBox-win-x64/VioletToolBox.runtimeconfig.json",
             "artifacts/VioletToolBox-win-x64/hostfxr.dll",
             "artifacts/VioletToolBox-win-x64/coreclr.dll",
-            "artifacts/VioletToolBox-win-x64/PresentationFramework.dll"
+            "artifacts/VioletToolBox-win-x64/PresentationFramework.dll",
+            "artifacts/VioletToolBox-win-x64/aapt-arm-pie",
+            "artifacts/VioletToolBox-win-x64/QSaharaServer.exe",
+            "artifacts/VioletToolBox-win-x64/fh_loader.exe",
+            "artifacts/VioletToolBox-win-x64/KernelPatch/kptools.exe",
+            "artifacts/VioletToolBox-win-x64/LKM_Patch/ksud.exe"
           )
           $missing = $required | Where-Object { !(Test-Path $_) }
           if ($missing.Count -gt 0) {
