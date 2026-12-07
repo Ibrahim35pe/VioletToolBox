@@ -180,6 +180,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\Install-AndroidPlatf
 
 راجع [الدليل الفني العربي للأدوات والتشخيص](docs/TOOLS_AND_DIAGNOSTICS_AR.md) و[إشعارات التراخيص ومصادر الأدوات الخارجية](third_party/licenses/THIRD_PARTY_NOTICES.md).
 
+### تحديثات الأمان للمكتبات
+
+تم توحيد اعتماد `SharpCompress` في التطبيق ومكوّن Payload على الإصدار `0.50.12`. هذا يتجاوز الإصدار المصحح `0.48.0` لثغرة Path Traversal المسجلة بالمعرّف `GHSA-6c8g-7p36-r338` / `CVE-2026-44788`. راجع [GitHub Security Advisory](https://github.com/advisories/GHSA-6c8g-7p36-r338) و[حزمة NuGet](https://www.nuget.org/packages/SharpCompress/0.50.12).
+
 ### ملاحظة عن AVB
 
 المفاتيح التي ينشئها التطبيق مخصصة لاستخدام المستخدم واختباره. إعادة توقيع صورة بمفتاح محلي لا تجعلها موثوقة تلقائيًا لدى Bootloader مقفل، ولا تستبدل مفاتيح الشركة المصنّعة. لا تفلّش صورة قبل فهم سلسلة الثقة وحالة جهازك والتأكد من توافق الصورة.
