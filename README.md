@@ -1,143 +1,151 @@
-**语言 / Languages：** [简体中文](README.md) · [繁體中文](docs/README.zh-TW.md) · [English](docs/README.en.md) · [日本語](docs/README.ja.md) · [हिन्दी](docs/README.hi.md) · [Tiếng Việt](docs/README.vi.md) · [한국어](docs/README.ko.md) · [العربية](docs/README.ar.md)
+<div dir="rtl">
 
-# 紫罗兰工具箱（VioletToolBox）
+**اللغات / Languages:** [العربية](README.md) · [简体中文](docs/README.zh-CN.md) · [繁體中文](docs/README.zh-TW.md) · [English](docs/README.en.md) · [日本語](docs/README.ja.md) · [हिन्दी](docs/README.hi.md) · [Tiếng Việt](docs/README.vi.md) · [한국어](docs/README.ko.md)
 
-<img src="VioletToolBox/logo2.ico" width="112" alt="VioletToolBox Logo">
+# VioletToolBox
 
-一款面向 Android 设备开发的多功能搞机工具箱，总功能约110项，是国内目前功能最多的免费搞机工具箱，支持大部分品牌的安卓设备,几乎涵盖了所有常用的ADB和Fastboot功能,搞机刷机学习，这一个工具箱就够了！
+<p align="center">
+  <img src="VioletToolBox/logo2.ico" width="112" alt="شعار VioletToolBox">
+</p>
 
-[![Release](https://img.shields.io/github/v/tag/Smart-Paocai/VioletToolBox?label=Release&color=7c3aed)](https://github.com/Smart-Paocai/VioletToolBox/releases) [![Telegram](https://img.shields.io/badge/Telegram-%40violettoolbox-26A5E4?logo=telegram&logoColor=white)](https://t.me/violettoolbox) [![Website](https://img.shields.io/badge/Website-violettool.top-7C3AED?logo=googlechrome&logoColor=white)](https://violettool.top/) [![License](https://img.shields.io/github/license/Smart-Paocai/VioletToolBox?label=License)](LICENSE)
+<h3 align="center">مجموعة أدوات متكاملة لإدارة أجهزة Android وصيانتها من Windows</h3>
 
-## 功能一览
+<p align="center">
+  أدوات ADB وFastboot وEDL، وخرائط الأقسام، والفلاش، والنسخ الاحتياطي، وإدارة التطبيقات، وأدوات المطورين — بواجهة تدعم اللغة العربية واتجاه الكتابة من اليمين إلى اليسار.
+</p>
 
-### 1. 主页与设备连接
+<p align="center">
+  <a href="https://github.com/Ibrahim35pe/VioletToolBox"><img src="https://img.shields.io/badge/Repository-VioletToolBox-6D4AFF?logo=github" alt="GitHub repository"></a>
+  <a href="https://github.com/Ibrahim35pe/VioletToolBox/blob/main/LICENSE"><img src="https://img.shields.io/github/license/Ibrahim35pe/VioletToolBox" alt="License"></a>
+  <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6?logo=windows" alt="Windows">
+  <img src="https://img.shields.io/badge/.NET-8%2B-512BD4?logo=dotnet" alt=".NET 8">
+  <img src="https://img.shields.io/badge/Interface-Arabic%20%7C%20RTL-16A34A" alt="Arabic interface">
+</p>
 
-- 识别设备状态，提供快捷重启、无线调试与槽位切换。
-- 底部状态栏可快捷打开 CMD 命令行和 Windows 设备管理器。
+> **تنبيه مهم:** VioletToolBox برنامج سطح مكتب لنظام Windows يتصل بأجهزة Android من الكمبيوتر. ليس تطبيق APK للهاتف. تتطلب بعض الوظائف تعريفات USB وADB/Fastboot، وقد تحتاج وظائف محددة إلى Bootloader مفتوح أو صلاحيات ROOT أو ملفات Firmware مطابقة للجهاز.
 
-### 2. 投屏
+## نبذة عن المشروع
 
-基于 scrcpy 的二次开发，支持：
+VioletToolBox صندوق أدوات مخصص لمطوري أجهزة Android والمستخدمين المتقدمين وفنيي الصيانة. يجمع في واجهة واحدة عمليات الاتصال بالجهاز، والفحص، ونقل الملفات، وإدارة التطبيقات، وتحليل حزم التحديث، والتعامل مع الأقسام، وأدوات الفلاش والاستعادة.
 
-- 虚拟按键操作与全自动投屏。
-- 自由调整投屏窗口大小、帧率与清晰度。
-- 自定义投屏窗口标题。
+تتضمن هذه النسخة تعديلات على المشروع الأصلي، من بينها إتاحة الواجهة العربية مع تخطيط RTL. وتبقى أسماء الأوامر والمسارات والملفات التقنية مثل `boot` و`fastboot` و`GPT` بصيغتها الأصلية لتسهيل التعامل معها.
 
-### 3. 基本刷入
+## أبرز الوظائف
 
-- 常规镜像刷入：支持 `boot`、`init_boot` 等常用镜像，并可快捷重启。
-- 解锁 / 回锁指令、小米官方线刷、设备格式化与 FRP 擦除。
-- 修复 ADB 异常、强开小米 USB 安全设置。
-- ADB 读取一加 DDR 版本、强开基带调试端口、切换文件传输模式。
-- OPLUS OCDT 分析。
+### 1. الاتصال بالجهاز وإدارة حالته
+- التعرف على حالة اتصال الجهاز عبر ADB وFastboot.
+- إعادة التشغيل إلى أوضاع Android وRecovery وBootloader وFastbootD بحسب دعم الجهاز.
+- أدوات التصحيح اللاسلكي وإدارة Slot A/B.
+- اختصارات إلى موجّه أوامر Windows ومدير الأجهزة.
 
-### 4. 可视刷写
+### 2. عرض شاشة الهاتف والتحكم
+- عرض شاشة Android على الكمبيوتر اعتمادًا على scrcpy.
+- التحكم عبر أزرار افتراضية.
+- ضبط حجم نافذة العرض ومعدل الإطارات والجودة.
+- تخصيص عنوان نافذة العرض.
 
-- 在 ADB（开机）与 Fastboot 模式下读取设备分区表，并进行可视化读、写、擦操作。
-- ADB 模式支持回读分区与 GPT，可生成供编程器刷写的 `.bin` 文件。
-- 支持 `.img` 与 `.bin` 格式选择；回读后可自动生成 XML 刷写脚本。
-- 支持小米线刷脚本的可视化刷写，以及 Slot A 精简模式刷写。
+### 3. أدوات ADB وFastboot والفلاش الأساسي
+- التعامل مع صور الأقسام الشائعة مثل `boot` و`init_boot`.
+- تنفيذ عمليات الفلاش وإعادة التشغيل المناسبة.
+- أدوات أوامر فتح قفل Bootloader وإعادة قفله عندما يدعم الجهاز ذلك.
+- أدوات Xiaomi وOPLUS المتخصصة، وإصلاح بعض مشكلات ADB وإعدادات USB.
+- قراءة معلومات محددة من أجهزة OnePlus وتحليل OCDT لأجهزة OPLUS.
 
-### 5. 欧加线刷
+### 4. خرائط الأقسام وجداول GPT
+- قراءة جدول الأقسام من الجهاز في أوضاع ADB وFastboot المدعومة.
+- عرض الأقسام بطريقة مرئية لتسهيل معرفة أسماء الأقسام وأحجامها ومواقعها.
+- قراءة الأقسام ونسخها احتياطيًا أو كتابتها أو مسحها وفق الوضع والصلاحيات المتاحة.
+- قراءة GPT وحفظ نسخة احتياطية منها.
+- إخراج ملفات `.bin` للاستخدام مع أدوات البرمجة، وإنشاء ملفات XML في مسارات العمل المدعومة.
+- دعم بعض سيناريوهات فلاش Xiaomi وسكربتات الفلاش، بما فيها وضع Slot A المبسّط.
 
-- 支持从云端或本地 URL 快捷提取镜像。
-- **全量包模式**：普通线刷、强力线刷、AB 通刷、仅 FastbootD 模式刷写、修复 FastbootD、ARB 熔断检测、修复 Super 真死、Payload 解包。
-- **售后包模式**：售后散包刷写，提供 FB 模式、FBD 模式与全自动救砖模式。
+### 5. أدوات OPPO وOnePlus وOPLUS
+- استخراج الصور من حزم محلية أو روابط متاحة.
+- فلاش الحزم الكاملة، بما في ذلك أوضاع الفلاش العادي والإجباري وAB.
+- عمليات FastbootD وإصلاح بعض مشكلاته.
+- فحص ARB وأدوات التعامل مع Super وPayload.
+- التعامل مع حزم الخدمة المتفرقة وأوضاع FB وFBD وسيناريوهات الاستعادة المدعومة.
 
-### 6. EDL 刷写
+### 6. Qualcomm EDL 9008
+- الاتصال بأجهزة Qualcomm في وضع EDL عند توفر التعريفات وملفات Firehose المناسبة.
+- الاتصال عبر Sahara وFirehose.
+- قراءة جدول الأقسام وتنفيذ عمليات القراءة والكتابة والمسح المدعومة.
+- التعامل مع GPT وLUN وإعادة التشغيل إلى أوضاع محددة.
+- أدوات معلومات الجهاز والنسخ الاحتياطي لبعض بيانات الأقسام.
 
-面向高通设备的 9008（EDL）模式，支持 Sahara / Firehose 通信与：
+### 7. إدارة التحديثات والرجوع للإصدارات
+- أدوات OTA لأجهزة OPPO وOnePlus المدعومة.
+- تحليل معلومات إصدار حزمة التحديث من الرابط أو الملف.
+- تنزيل بعض حزم OPLUS وColorOS.
+- دعم استكمال التنزيل عند انتهاء صلاحية الرابط، بعد توفير رابط بديل صالح.
 
-- 分区表读取、分区读 / 写 / 擦、重启到指定模式。
-- 恢复出厂设置、写入 GPT、格式化指定 LUN、备份基带指纹与 GPT。
-- 强开 OEM、槽位管理、读取软件信息等。
+### 8. الموديولات وROOT والتصحيح
+- تثبيت عدة موديولات من الكمبيوتر إلى الهاتف.
+- التعرف على بعض أدوات إدارة ROOT.
+- أدوات تصحيح ملفات `boot` و`init_boot` دون الاعتماد على مدير ROOT في مسارات العمل المدعومة.
+- إنشاء صور GKI وبعض عمليات توقيع AVB.
+- أدوات مخصصة لبعض أجهزة OnePlus وLenovo، بحسب توافق الملفات والجهاز.
 
-### 7. 降级助手
+### 9. نقل الملفات وإدارة التطبيقات
+- إرسال الملفات واستقبالها عبر ADB.
+- تثبيت عدة ملفات APK من الكمبيوتر.
+- استعراض التخزين الداخلي؛ ويتطلب الوصول إلى جذر الجهاز صلاحيات ROOT.
+- عرض التطبيقات المثبتة والمجمّدة.
+- تجميد التطبيقات وإلغاء تجميدها، واستخراج APK، ومسح بيانات التطبيقات، وإلغاء التثبيت.
+- أدوات خاصة بتحديثات نظام Xiaomi.
 
-支持 OPPO / 一加设备 OTA 降级，兼顾官方工具效果与更高自由度：可手动复制降级包链接，并自动解析降级包版本信息。
+### 10. أدوات Android المتقدمة
+- التعامل مع ملفات OFP وOPS.
+- دمج حزم Super المجزأة في مسارات العمل المتوافقة.
+- تحويل بعض حزم Payload إلى صيغ أو سكربتات فلاش مدعومة.
+- قراءة الأقسام والكتابة إليها ومسحها من بيئة TWRP Recovery عند دعم الجهاز.
+- تحليل ملفات Payload واستخراج محتويات حزم ZIP محليًا أو من رابط.
 
-### 8. 模块专区
+### 11. النسخ الاحتياطي والموارد
+- نسخ الصور والفيديوهات وجهات الاتصال من الجهاز المتصل ضمن الوظائف المتاحة.
+- الوصول إلى موارد الفلاش والملفات المساعدة.
+- قسم ROM للوصول إلى حزم OTA وFastboot وصور Boot لعدد من العلامات التجارية، وفق المصادر والتوافر.
 
-- 批量从 PC 安装模块到移动设备。
-- 自动识别 Root 管理器，并支持自动隐藏 Root。
+## التوافق والمتطلبات
 
-### 9. 断点续传
+- **نظام التشغيل:** Windows 10 أو Windows 11.
+- **بيئة البناء:** .NET 8 SDK أو إصدار أحدث.
+- **الاتصال:** كابل USB مناسب وتعريفات الجهاز عند الحاجة.
+- **الأدوات:** ADB وFastboot وأدوات الشركة المصنّعة أو ملفات Firehose عند استخدام الوظائف التي تتطلبها.
+- **التوافق:** تختلف الوظائف حسب الشركة والطراز وإصدار Android وحالة Bootloader ووجود ROOT. ظهور وظيفة في البرنامج لا يعني أنها مدعومة على كل الأجهزة.
 
-支持多线程下载 OPLUS ColorOS 16 动态链接的 OTA 全量包。链接过期后可替换新链接继续下载。
+## البناء من المصدر
 
-### 10. 文件传输
-
-- 通过 ADB 批量传入 / 传出文件。
-- 批量从电脑安装 APK。
-- 读取内部存储；读取设备根目录需要 Root 权限。
-
-### 11. 脱机修补
-
-- 不依赖 Root 管理器修补 `boot` / `init_boot`。
-- OnePlus 设备全自动 Root。
-- 制作 GKI 镜像、联想 AVB 签名。
-- 支持非链式、链式与联想新版 AOSP 签名；可自动分析 `vbmeta`，识别设备所使用的签名类型。
-
-### 12. 应用管理
-
-- 读取应用列表、查看冻结应用、冻结 / 解冻指定应用。
-- 提取设备中指定 APK 到 PC。
-- 冻结小米系统更新、清除指定应用数据、卸载指定应用。
-
-### 13. Android 通用工具
-
-- 合并 OPLUS 散包 Super、解包 OFP / OPS 文件、合并 OFP 分段文件为完整 Super。
-- 生成 TXT 线刷脚本，将 Android Payload 卡刷包转换为线刷模式。
-- 在 TWRP Recovery 模式下读取分区表、回读 / 写入 / 擦除分区。
-- 为 OPLUS 设备在线生成 OCDT 文件。
-
-### 14. Payload
-
-可视化读取本地文件或云端 URL 中全量包 ZIP 的信息，并按需提取内容。
-
-### 15. 备份助手
-
-在线备份设备中的图片、视频与通讯录。
-
-### 16. 刷机资源
-
-快捷下载常用刷机文件与资源。
-
-### 17. ROM 专区
-
-快捷下载或复制 OPPO、OPLUS、realme、魅族、联想、小米、Redmi 等设备的 OTA 卡刷包、线刷包与 Boot 镜像。
-
-ROM 专区 API 面向开发者开放，请合理使用，勿滥用服务资源。
-
-## 构建
-
-开发环境：Windows 10/11，.NET 8 SDK 或更高版本。
+بعد تثبيت Git و.NET 8 SDK على Windows، افتح PowerShell داخل مجلد المستودع ونفّذ:
 
 ```powershell
 dotnet restore VioletToolBox/SmartTool.csproj
 dotnet build VioletToolBox/SmartTool.csproj -c Debug
 ```
 
-发布 x64 桌面版本：
+لنشر نسخة Windows x64:
 
 ```powershell
 dotnet publish VioletToolBox/SmartTool.csproj -c Release -r win-x64 --self-contained false
 ```
 
-## 下载与运行
+قد تحتاج حزمة النشر إلى ملفات تشغيل مساعدة وأدوات خارجية بحسب إعدادات الإصدار. لا تحذف ملفات DLL أو مجلدات الأدوات أو ملفات PEM أو الأدوات التنفيذية المطلوبة من حزمة التشغيل.
 
-请从 [Releases](../../releases) 下载完整发布包并解压后运行 `VioletToolBox.exe`。不要单独删除发布包内的 DLL、`exe`、`avbtool`、PEM 或其他运行依赖，源码需要将`VioletToolBox-win-x64.zip`依赖文件移动到Release目录才能正常使用.
+## السلامة والمسؤولية
 
-## Star History
+- اقرأ اسم الجهاز والطراز ورقم البناء قبل أي عملية فلاش.
+- استخدم صور Firmware المخصصة لطراز جهازك وإصداره فقط.
+- أنشئ نسخة احتياطية قبل تعديل الأقسام أو فتح القفل أو الرجوع إلى إصدار أقدم.
+- عمليات EDL وفتح القفل والفلاش والكتابة المباشرة إلى الأقسام قد تمسح البيانات أو تجعل الجهاز غير قابل للإقلاع إذا استُخدمت ملفات غير مناسبة.
+- لا تستخدم أوامر مسح أو كتابة أو فتح قفل إلا بعد فهم أثرها والتأكد من تحديد الجهاز والقسم الصحيحين.
+- أنت مسؤول عن الملفات والأوامر التي تختار تنفيذها على جهازك.
 
-<a href="https://www.star-history.com/?repos=smart-paocai%2Fviolettoolbox&type=timeline&legend=bottom-right">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=smart-paocai/violettoolbox&type=timeline&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=smart-paocai/violettoolbox&type=timeline&legend=top-left" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=smart-paocai/violettoolbox&type=timeline&legend=top-left" />
- </picture>
-</a>
+## المساهمة والترجمة
 
-## 许可证
+المساهمات مرحب بها، خصوصًا تحسين الترجمة العربية، وتدقيق اتجاه RTL، وتوثيق توافق الأجهزة، وإصلاح الأخطاء. يرجى إرسال وصف واضح للمشكلة وخطوات إعادة إنتاجها، مع إرفاق السجلات بعد إزالة أي بيانات شخصية أو حساسة.
 
-本项目采用 GNU General Public License v3.0（GPL-3.0）或更高版本授权，详见 [LICENSE](LICENSE)。
+## الأصل والترخيص
+
+هذا المستودع مبني على مشروع VioletToolBox الأصلي من [Smart-Paocai](https://github.com/Smart-Paocai/VioletToolBox)، ويحتفظ بترخيص المشروع وحقوق أصحابه. المشروع مرخّص بموجب **GNU General Public License v3.0 (GPL-3.0)**؛ راجع ملف [LICENSE](LICENSE) للتفاصيل.
+
+</div>
