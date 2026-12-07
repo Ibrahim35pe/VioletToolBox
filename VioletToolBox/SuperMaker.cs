@@ -276,8 +276,9 @@ namespace OPFlashTool.Services
                 using Stream source = DynamicSuperPlanner.OpenExpandedImage(image);
                 long remainingSource = image.ExpandedSize;
                 long writtenSource = 0;
-                using IncrementalHash sourceHash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                var writtenRanges = new List<(long Offset, long Length)>();
 
+                using IncrementalHash sourceHash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
                 for (uint i = 0; i < partition.NumExtents && remainingSource > 0; i++)
                 {
                     LpMetadataExtent extent = plan.Metadata.Extents[
@@ -285,11 +286,12 @@ namespace OPFlashTool.Services
                     if (extent.TargetType != LpMakeConstants.LP_TARGET_TYPE_LINEAR)
                         continue;
 
-                    ulong extentOffset = checked(extent.TargetData * (ulong)LpMakeConstants.LP_SECTOR_SIZE);
+                    long extentOffset = checked((long)(extent.TargetData * (ulong)LpMakeConstants.LP_SECTOR_SIZE));
                     ulong extentLength = checked(extent.NumSectors * (ulong)LpMakeConstants.LP_SECTOR_SIZE);
                     long bytesToCopy = checked((long)Math.Min(extentLength, (ulong)remainingSource));
+                    writtenRanges.Add((extentOffset, bytesToCopy));
 
-                    output.Position = checked((long)extentOffset);
+                    output.Position = extentOffset;
                     while (bytesToCopy > 0)
                     {
                         int wanted = (int)Math.Min(buffer.Length, bytesToCopy);
@@ -306,7 +308,7 @@ namespace OPFlashTool.Services
                         remainingSource -= read;
                         writtenSource += read;
                     }
-                    // المساحة المتبقية داخل extent لا تحتاج إلى كتابة: الملف المؤقت جديد ومملوء بصفر افتراضيًا.
+                    // The unused tail of each extent remains zero-filled in the new image.
                 }
 
                 if (remainingSource != 0)
@@ -315,14 +317,45 @@ namespace OPFlashTool.Services
                         $"لم تتم كتابة كامل صورة القسم {image.PartitionName}. المتبقي: {remainingSource} بايت.");
                 }
 
-                string digest = Convert.ToHexString(sourceHash.GetHashAndReset()).ToLowerInvariant();
-                log($"[تحقق] {image.PartitionName}: تمت كتابة {writtenSource:N0} بايت، SHA-256 للمصدر/البيانات المكتوبة: {digest}");
+                byte[] expectedDigest = sourceHash.GetHashAndReset();
+
+                // Read back the exact ranges written to the output and compare them with the source stream.
+                output.Flush();
+                using IncrementalHash outputHash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                foreach ((long rangeOffset, long rangeLength) in writtenRanges)
+                {
+                    output.Position = rangeOffset;
+                    long remaining = rangeLength;
+                    while (remaining > 0)
+                    {
+                        int wanted = (int)Math.Min(buffer.Length, remaining);
+                        int read = output.Read(buffer, 0, wanted);
+                        if (read <= 0)
+                        {
+                            throw new EndOfStreamException(
+                                $"تعذرت قراءة بيانات القسم {image.PartitionName} من super.img للتحقق.");
+                        }
+
+                        outputHash.AppendData(buffer, 0, read);
+                        remaining -= read;
+                    }
+                }
+
+                byte[] actualDigest = outputHash.GetHashAndReset();
+                if (!CryptographicOperations.FixedTimeEquals(expectedDigest, actualDigest))
+                {
+                    throw new InvalidDataException(
+                        $"فشل تحقق SHA-256 بعد كتابة القسم {image.PartitionName} إلى super.img.");
+                }
+
+                string digest = Convert.ToHexString(actualDigest).ToLowerInvariant();
+                log($"[نجاح تحقق SHA-256] {image.PartitionName}: تمت كتابة وقراءة {writtenSource:N0} بايت والتحقق من تطابقها ({digest}).");
             }
 
             output.Flush(flushToDisk: true);
         }
 
-        private static void VerifySuperImageFile(DynamicSuperPlan plan, string outputPath)
+                private static void VerifySuperImageFile(DynamicSuperPlan plan, string outputPath)
         {
             var info = new FileInfo(outputPath);
             if (!info.Exists || info.Length != checked((long)plan.BlockDeviceSize))
