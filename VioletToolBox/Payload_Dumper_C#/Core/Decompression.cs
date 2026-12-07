@@ -11,7 +11,7 @@ public static class Decompression
     public static byte[] BZip2(ReadOnlySpan<byte> input)
     {
         using var src = new MemoryStream(input.ToArray(), writable: false);
-        using var bz = new BZip2Stream(src, SharpCompress.Compressors.CompressionMode.Decompress, false);
+        using var bz = BZip2Stream.Create(src, SharpCompress.Compressors.CompressionMode.Decompress, false);
         using var dst = new MemoryStream();
         bz.CopyTo(dst);
         return dst.ToArray();
