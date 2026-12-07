@@ -3537,20 +3537,68 @@ namespace WpfApp1
 
         private string ResolveAvbToolRoot()
         {
-            var candidates = new List<string>();
-            var baseDir = AppDomain.CurrentDomain.BaseDirectory;
-            candidates.Add(Path.Combine(baseDir, "avbtool"));
-
-            var dir = new DirectoryInfo(baseDir);
-            for (var i = 0; i < 8 && dir != null; i++, dir = dir.Parent)
+            string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (string.IsNullOrWhiteSpace(localAppData))
             {
-                candidates.Add(Path.Combine(dir.FullName, "avbtool"));
+                throw new DirectoryNotFoundException("تعذر تحديد مجلد بيانات المستخدم المحلي لإنشاء مفاتيح AVB.");
             }
 
-            return candidates
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .FirstOrDefault(x => File.Exists(Path.Combine(x, "tools", "pem", "testkey_rsa4096.pem")) &&
-                                     File.Exists(Path.Combine(x, "tools", "pem", "testkey_rsa2048.pem"))) ?? string.Empty;
+            string root = Path.Combine(localAppData, "VioletToolBox", "avbtool");
+            string pemDirectory = Path.Combine(root, "tools", "pem");
+            Directory.CreateDirectory(pemDirectory);
+
+            bool generated4096 = EnsureAvbPrivateKey(
+                Path.Combine(pemDirectory, "testkey_rsa4096.pem"), 4096);
+            bool generated2048 = EnsureAvbPrivateKey(
+                Path.Combine(pemDirectory, "testkey_rsa2048.pem"), 2048);
+
+            if (generated4096 || generated2048)
+            {
+                AddLogMessage("معلومات",
+                    "تم إنشاء مفاتيح AVB خاصة بهذا المستخدم داخل LocalAppData. هذه مفاتيح اختبار وليست مفاتيح الشركة المصنّعة، ولن تجعل جهازًا مقفلًا يقبل صورًا موقعة بها تلقائيًا.");
+            }
+
+            return root;
+        }
+
+        private static bool EnsureAvbPrivateKey(string keyPath, int keySize)
+        {
+            if (File.Exists(keyPath))
+            {
+                ValidateAvbPrivateKey(keyPath, keySize);
+                return false;
+            }
+
+            using var rsa = System.Security.Cryptography.RSA.Create();
+            rsa.KeySize = keySize;
+            string privatePem = rsa.ExportRSAPrivateKeyPem();
+            try
+            {
+                using var stream = new FileStream(keyPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                using var writer = new StreamWriter(stream, new UTF8Encoding(false));
+                writer.Write(privatePem);
+                writer.Flush();
+            }
+            catch (IOException) when (File.Exists(keyPath))
+            {
+                // Another VioletToolBox process created the per-user key first.
+                ValidateAvbPrivateKey(keyPath, keySize);
+                return false;
+            }
+
+            ValidateAvbPrivateKey(keyPath, keySize);
+            return true;
+        }
+
+        private static void ValidateAvbPrivateKey(string keyPath, int expectedKeySize)
+        {
+            using var rsa = System.Security.Cryptography.RSA.Create();
+            rsa.ImportFromPem(File.ReadAllText(keyPath));
+            if (rsa.KeySize != expectedKeySize)
+            {
+                throw new InvalidDataException(
+                    $"مفتاح AVB الموجود {Path.GetFileName(keyPath)} حجمه {rsa.KeySize} بت بدلًا من {expectedKeySize} بت. لم يتم استبداله تلقائيًا.");
+            }
         }
 
         private void LinkTutorial_Click(object sender, RoutedEventArgs e)
@@ -7477,7 +7525,7 @@ namespace WpfApp1
             try
             {
                 string programDirectory = AppDomain.CurrentDomain.BaseDirectory;
-                string fastbootPath = Path.Combine(programDirectory, "platform-tools", "fastboot.exe");
+                string fastbootPath = GetToolPath("fastboot.exe");
                 string selectedSerial = GetSelectedDeviceSerial();
                 
                 // 如果有选中的设备序列号，添加 -s 参数
@@ -9581,7 +9629,7 @@ namespace WpfApp1
                 string selectedCommand = GetRawLocalizedContent(selectedItem)!;
                  
                 // 先检测设备连接
-                string fastbootPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "platform-tools", "fastboot.exe");
+                string fastbootPath = GetToolPath("fastboot.exe");
                 string deviceCheckResult = await ExecuteFastbootCommand(fastbootPath, "devices");
                 
                 if (string.IsNullOrWhiteSpace(deviceCheckResult) || !deviceCheckResult.Contains("\t"))
@@ -9683,7 +9731,7 @@ namespace WpfApp1
 
                 // 检查Fastboot设备连接
                 // 使用程序同目录中的flash文件夹中的fastboot.exe
-                string fastbootPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "platform-tools", "fastboot.exe");
+                string fastbootPath = GetToolPath("fastboot.exe");
                 
                 // 检查fastboot.exe是否存在
                 if (!File.Exists(fastbootPath))
@@ -12692,78 +12740,14 @@ namespace WpfApp1
         
         private string GetFastbootPath()
         {
-            try
-            {
-                string appDirectory = AppDomain.CurrentDomain.BaseDirectory;
-                // 优先使用flash文件夹中的fastboot.exe
-                string fastbootPath = Path.Combine(appDirectory, "platform-tools", "fastboot.exe");
-                
-                if (File.Exists(fastbootPath))
-                {
-                    return fastbootPath;
-                }
-                
-                // 尝试其他可能的路径
-                string[] possiblePaths = {
-                    Path.Combine(appDirectory, "platform-tools", "fastboot.exe"),
-                    Path.Combine(appDirectory, "fastboot.exe"),
-                    "fastboot.exe" // 系统PATH中的fastboot
-                };
-                
-                foreach (string path in possiblePaths)
-                {
-                    if (File.Exists(path))
-                    {
-                        return path;
-                    }
-                }
-                
-                return "fastboot"; // 假设在系统PATH中
-            }
-            catch
-            {
-                return "fastboot";
-            }
+            return GetToolPath("fastboot.exe");
         }
-        
+
         private string GetAdbPath()
         {
-            try
-            {
-                string appDirectory = AppDomain.CurrentDomain.BaseDirectory;
-                string adbPath = Path.Combine(appDirectory, "platform-tools", "adb.exe");
-                
-                if (File.Exists(adbPath))
-                {
-                    return adbPath;
-                }
-                
-                // 尝试其他可能的路径
-                string[] possiblePaths = {
-                    Path.Combine(appDirectory, "adb.exe"),
-                    Path.Combine(appDirectory, "tools", "adb.exe"),
-                    "adb.exe" // 系统PATH中的adb
-                };
-                
-                foreach (string path in possiblePaths)
-                {
-                    if (File.Exists(path))
-                    {
-                        return path;
-                    }
-                }
-                
-                // 如果都找不到，仍然使用程序目录中的adb.exe路径
-                return Path.Combine(appDirectory, "platform-tools", "adb.exe");
-            }
-            catch
-            {
-                // 异常情况下也返回程序目录中的adb.exe路径
-                string appDirectory = AppDomain.CurrentDomain.BaseDirectory;
-                return Path.Combine(appDirectory, "platform-tools", "adb.exe");
-            }
+            return GetToolPath("adb.exe");
         }
-        
+
         private List<PartitionInfo> ParseAdbPartitionInfo(string adbOutput)
         {
             var partitions = new Dictionary<string, PartitionInfo>(StringComparer.OrdinalIgnoreCase);
@@ -16984,7 +16968,7 @@ public partial class MainWindow : Window
                             $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] 已忽略 {ignoredFileCount} 个无法识别的文件\n";
                     }
 
-                    string adbPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "platform-tools", "adb.exe");
+                    string adbPath = GetToolPath("adb.exe");
                     string selectedSerial = GetSelectedDeviceSerial();
 
                     if (!File.Exists(adbPath))
@@ -20251,41 +20235,194 @@ public partial class MainWindow : Window
             }
         }
 
-        private void ToolSelfCheckToggle_Click(object sender, RoutedEventArgs e)
+        private async void ToolSelfCheckToggle_Click(object sender, RoutedEventArgs e)
         {
-            var toggleButton = sender as System.Windows.Controls.Primitives.ToggleButton;
-            if (toggleButton != null && toggleButton.IsChecked == true)
+            if (sender is not System.Windows.Controls.Primitives.ToggleButton toggleButton ||
+                toggleButton.IsChecked != true)
             {
+                return;
+            }
+
+            toggleButton.IsEnabled = false;
+            try
+            {
+                string report = await BuildToolSelfCheckReportAsync();
+                foreach (string line in report.Split(new[] { Environment.NewLine }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    AddLogMessage(line.StartsWith("[MISSING]", StringComparison.Ordinal)
+                        ? "错误"
+                        : line.StartsWith("[WARN]", StringComparison.Ordinal) ? "警告" : "信息", line);
+                }
+
+                System.Windows.MessageBox.Show(
+                    report,
+                    "VioletToolBox - فحص الأدوات",
+                    MessageBoxButton.OK,
+                    report.Contains("[MISSING]", StringComparison.Ordinal)
+                        ? MessageBoxImage.Warning
+                        : MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                AddLogMessage("错误", "فشل فحص الأدوات: " + ex.Message);
+                System.Windows.MessageBox.Show(ex.Message, "فشل فحص الأدوات", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally
+            {
+                toggleButton.IsChecked = false;
+                toggleButton.IsEnabled = true;
+            }
+        }
+
+        private async Task<string> BuildToolSelfCheckReportAsync()
+        {
+            string appRoot = AppDomain.CurrentDomain.BaseDirectory;
+            string platformToolsRoot = Path.Combine(appRoot, "platform-tools");
+            string sdkPlatformTools = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Android", "Sdk", "platform-tools");
+
+            var report = new List<string>
+            {
+                "فحص جاهزية VioletToolBox",
+                "المجلد: " + appRoot,
+                "هذا الفحص لا ينفذ أوامر مسح أو كتابة أو تفليش على الهاتف."
+            };
+
+            string adbPath = FindSelfCheckExecutable("adb.exe", platformToolsRoot, sdkPlatformTools, appRoot);
+            string fastbootPath = FindSelfCheckExecutable("fastboot.exe", platformToolsRoot, sdkPlatformTools, appRoot);
+            string scrcpyPath = Path.Combine(platformToolsRoot, "scrcpy.exe");
+            string aria2Path = Path.Combine(appRoot, "exe", "aria2c.exe");
+            string magiskbootPath = Path.Combine(appRoot, "magiskboot.exe");
+
+            report.Add(await FormatSelfCheckToolAsync("ADB", adbPath, "version"));
+            report.Add(await FormatSelfCheckToolAsync("Fastboot", fastbootPath, "--version"));
+            report.Add(await FormatSelfCheckToolAsync("scrcpy", scrcpyPath, "--version"));
+            report.Add(await FormatSelfCheckToolAsync("aria2", aria2Path, "--version"));
+            report.Add(FormatSelfCheckFile("MagiskBoot", magiskbootPath));
+            report.Add(FormatSelfCheckFile("Qualcomm Sahara", Path.Combine(appRoot, "QSaharaServer.exe")));
+            report.Add(FormatSelfCheckFile("Qualcomm Firehose loader", Path.Combine(appRoot, "fh_loader.exe")));
+            report.Add(FormatSelfCheckFile("APK metadata helper", Path.Combine(appRoot, "aapt-arm-pie")));
+            report.Add(FormatSelfCheckFile("KernelPatch kptools", Path.Combine(appRoot, "KernelPatch", "kptools.exe")));
+            report.Add(FormatSelfCheckFile("KernelPatch AKP image", Path.Combine(appRoot, "KernelPatch", "akpimg")));
+            report.Add(FormatSelfCheckFile("KernelPatch Folk image", Path.Combine(appRoot, "KernelPatch", "fkpimg")));
+            report.Add(FormatSelfCheckFile("LKM ksud", Path.Combine(appRoot, "LKM_Patch", "ksud.exe")));
+
+            string scrcpyServer = Directory.Exists(platformToolsRoot)
+                ? Directory.GetFiles(platformToolsRoot, "scrcpy-server*", SearchOption.TopDirectoryOnly).FirstOrDefault() ?? string.Empty
+                : string.Empty;
+            report.Add(string.IsNullOrWhiteSpace(scrcpyServer)
+                ? "[MISSING] ملف scrcpy-server المصاحب لـ scrcpy"
+                : "[OK] ملف scrcpy-server موجود");
+
+            string avbPemRoot = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "VioletToolBox", "avbtool", "tools", "pem");
+            bool hasAvb4096 = File.Exists(Path.Combine(avbPemRoot, "testkey_rsa4096.pem"));
+            bool hasAvb2048 = File.Exists(Path.Combine(avbPemRoot, "testkey_rsa2048.pem"));
+            report.Add(hasAvb4096 && hasAvb2048
+                ? "[OK] مفاتيح AVB المحلية موجودة"
+                : "[WARN] مفاتيح AVB ستُنشأ محليًا عند أول استخدام لأداة AVB");
+
+            if (string.IsNullOrWhiteSpace(adbPath) || string.IsNullOrWhiteSpace(fastbootPath))
+            {
+                string installer = Path.Combine(appRoot, "tools", "Install-AndroidPlatformTools.ps1");
+                report.Add("[MISSING] ADB/Fastboot غير مكتملين. شغّل مثبت Google الرسمي: " + installer);
+                report.Add("راجع شروط Google أولًا، ثم اكتب YES داخل المثبت للموافقة.");
+            }
+
+            report.Add("[WARN] تعريف USB وQualcomm يعتمد على جهاز الكمبيوتر وطراز الهاتف؛ لم يتم تعديل التعريفات.");
+            report.Add("النتيجة تخص وجود الملفات وإصداراتها فقط، وليست اختبار تفليش على هاتف حقيقي.");
+            return string.Join(Environment.NewLine, report);
+        }
+
+        private static string FindSelfCheckExecutable(string fileName, params string[] searchDirectories)
+        {
+            foreach (string directory in searchDirectories)
+            {
+                if (!string.IsNullOrWhiteSpace(directory))
+                {
+                    string candidate = Path.Combine(directory, fileName);
+                    if (File.Exists(candidate))
+                    {
+                        return candidate;
+                    }
+                }
+            }
+
+            string pathValue = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+            foreach (string directory in pathValue.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string candidate = Path.Combine(directory.Trim(), fileName);
+                if (File.Exists(candidate))
+                {
+                    return candidate;
+                }
+            }
+
+            return string.Empty;
+        }
+
+        private static string FormatSelfCheckFile(string label, string path)
+        {
+            return File.Exists(path)
+                ? "[OK] " + label + " — " + path
+                : "[MISSING] " + label + " — " + path;
+        }
+
+        private static async Task<string> FormatSelfCheckToolAsync(string label, string path, string arguments)
+        {
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            {
+                return "[MISSING] " + label + " — لم يتم العثور على الملف التنفيذي";
+            }
+
+            try
+            {
+                using var process = new Process();
+                process.StartInfo = new ProcessStartInfo
+                {
+                    FileName = path,
+                    Arguments = arguments,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                };
+
+                if (!process.Start())
+                {
+                    return "[WARN] " + label + " موجود لكن تعذر تشغيل فحص الإصدار";
+                }
+
+                Task<string> outputTask = process.StandardOutput.ReadToEndAsync();
+                Task<string> errorTask = process.StandardError.ReadToEndAsync();
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
                 try
                 {
-                    // 获取当前程序的目录
-                    string currentDirectory = System.IO.Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location) ?? "";
-                    string checkFilePath = System.IO.Path.Combine(currentDirectory, "exe", "check.com");
-                    
-                    if (System.IO.File.Exists(checkFilePath))
-                    {
-                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-                        {
-                            FileName = checkFilePath,
-                            UseShellExecute = true
-                        });
-                    }
-                    else
-                    {
-                        System.Windows.MessageBox.Show($"找不到文件: {checkFilePath}", "错误", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
-                    }
+                    await process.WaitForExitAsync(timeout.Token);
                 }
-                catch (Exception ex)
+                catch (OperationCanceledException)
                 {
-                    System.Windows.MessageBox.Show($"打开文件时出错: {ex.Message}", "错误", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
+                    try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch { }
+                    return "[WARN] " + label + " موجود لكن فحص الإصدار تجاوز 8 ثوانٍ";
                 }
+
+                string output = ((await outputTask) + Environment.NewLine + (await errorTask)).Trim();
+                string firstLine = output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "لا توجد معلومات إصدار";
+                return process.ExitCode == 0
+                    ? "[OK] " + label + " — " + firstLine
+                    : "[WARN] " + label + " موجود؛ أمر الإصدار انتهى بالرمز " + process.ExitCode + " — " + firstLine;
+            }
+            catch (Exception ex)
+            {
+                return "[WARN] " + label + " موجود لكن تعذر تشغيله: " + ex.Message;
             }
         }
 
         private void ToolSelfCheckToggle_Checked(object sender, RoutedEventArgs e)
         {
-            // 工具自检开关被选中时的处理逻辑
-            // 可以在这里添加需要的功能，比如显示状态信息等
+            // The Click handler runs the read-only diagnostics and resets this toggle afterwards.
         }
 
         private void BilibiliButton_Click(object sender, RoutedEventArgs e)
@@ -21363,7 +21500,7 @@ public partial class MainWindow : Window
             try
             {
                 // 先检测设备连接
-                string fastbootPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "platform-tools", "fastboot.exe");
+                string fastbootPath = GetToolPath("fastboot.exe");
                 string deviceCheckResult = await ExecuteFastbootCommand(
                     fastbootPath, "devices", parseStatusOutput: false);
                 var deviceMatch = Regex.Match(
@@ -21432,7 +21569,7 @@ public partial class MainWindow : Window
             try
             {
                 // 先检测设备连接
-                string fastbootPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "platform-tools", "fastboot.exe");
+                string fastbootPath = GetToolPath("fastboot.exe");
                 string deviceCheckResult = await ExecuteFastbootCommand(
                     fastbootPath, "devices", parseStatusOutput: false);
                 var deviceMatch = Regex.Match(

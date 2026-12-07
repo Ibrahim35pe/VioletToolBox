@@ -2154,7 +2154,7 @@ namespace WpfApp1
 
                 // 获取程序目录中的adb.exe路径
                 string programDirectory = AppDomain.CurrentDomain.BaseDirectory;
-                string adbPath = Path.Combine(programDirectory, "platform-tools", "adb.exe");
+                string adbPath = GetToolPath("adb.exe");
 
                 // 更新上次加载的目录路径和当前路径
                 lastLoadedDirectory = "/sdcard/";

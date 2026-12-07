@@ -16,7 +16,7 @@ jobs:
   build:
     name: Build VioletToolBox (Windows x64, self-contained)
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
 
     steps:
       - name: Checkout source
@@ -38,28 +38,79 @@ jobs:
       - name: Publish self-contained Windows x64
         run: dotnet publish VioletToolBox/SmartTool.csproj --configuration Release --runtime win-x64 --self-contained true -p:SelfContained=true --no-restore --output artifacts/VioletToolBox-win-x64
 
-      - name: Verify self-contained output
+      - name: Prepare and verify third-party tools
         shell: pwsh
         run: |
+          ./scripts/Fetch-ThirdPartyTools.ps1 -OutputDirectory "artifacts/VioletToolBox-win-x64"
+
+      - name: Verify source XAML image references
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $missing = [System.Collections.Generic.List[string]]::new()
+          $xamlFiles = Get-ChildItem "VioletToolBox" -Filter "*.xaml" -File -Recurse
+          foreach ($xamlFile in $xamlFiles) {
+            $content = Get-Content -LiteralPath $xamlFile.FullName -Raw
+            $matches = [regex]::Matches($content, '(?:Source|Uri)="([^"]+\.(?:svg|png|jpe?g|ico))"')
+            foreach ($match in $matches) {
+              $reference = $match.Groups[1].Value
+              if ($reference.StartsWith("{") -or $reference.Contains("://")) { continue }
+              if ($reference.StartsWith("pack://application:,,,/", [StringComparison]::OrdinalIgnoreCase)) {
+                $reference = $reference.Substring("pack://application:,,,/".Length)
+              }
+              $reference = $reference.TrimStart("/")
+              $candidate = Join-Path $xamlFile.DirectoryName ($reference.Replace("/", [IO.Path]::DirectorySeparatorChar))
+              if (!(Test-Path -LiteralPath $candidate -PathType Leaf)) {
+                $missing.Add("$($xamlFile.FullName): $reference")
+              }
+            }
+          }
+          if ($missing.Count -gt 0) {
+            $missing | ForEach-Object { Write-Error "Missing XAML image resource: $_" }
+            exit 1
+          }
+          Write-Host "All static XAML image references exist in source."
+
+      - name: Verify self-contained output and packaged tools
+        shell: pwsh
+        run: |
+          $root = "artifacts/VioletToolBox-win-x64"
           $required = @(
-            "artifacts/VioletToolBox-win-x64/VioletToolBox.exe",
-            "artifacts/VioletToolBox-win-x64/VioletToolBox.dll",
-            "artifacts/VioletToolBox-win-x64/VioletToolBox.runtimeconfig.json",
-            "artifacts/VioletToolBox-win-x64/hostfxr.dll",
-            "artifacts/VioletToolBox-win-x64/coreclr.dll",
-            "artifacts/VioletToolBox-win-x64/PresentationFramework.dll",
-            "artifacts/VioletToolBox-win-x64/aapt-arm-pie",
-            "artifacts/VioletToolBox-win-x64/QSaharaServer.exe",
-            "artifacts/VioletToolBox-win-x64/fh_loader.exe",
-            "artifacts/VioletToolBox-win-x64/KernelPatch/kptools.exe",
-            "artifacts/VioletToolBox-win-x64/LKM_Patch/ksud.exe"
+            "$root/VioletToolBox.exe",
+            "$root/VioletToolBox.dll",
+            "$root/VioletToolBox.runtimeconfig.json",
+            "$root/hostfxr.dll",
+            "$root/coreclr.dll",
+            "$root/PresentationFramework.dll",
+            "$root/aapt-arm-pie",
+            "$root/QSaharaServer.exe",
+            "$root/fh_loader.exe",
+            "$root/KernelPatch/kptools.exe",
+            "$root/KernelPatch/akpimg",
+            "$root/KernelPatch/fkpimg",
+            "$root/LKM_Patch/ksud.exe",
+            "$root/platform-tools/scrcpy.exe",
+            "$root/exe/aria2c.exe",
+            "$root/magiskboot.exe",
+            "$root/tools/Install-AndroidPlatformTools.ps1",
+            "$root/tools/Fetch-ThirdPartyTools.ps1",
+            "$root/licenses/THIRD_PARTY_NOTICES.md",
+            "$root/third-party-tools.json"
           )
           $missing = $required | Where-Object { !(Test-Path $_) }
           if ($missing.Count -gt 0) {
-            Write-Error ("Self-contained publish is missing required runtime files: " + ($missing -join ", "))
+            Write-Error ("Publish output is missing required files: " + ($missing -join ", "))
             exit 1
           }
-          Get-ChildItem "artifacts/VioletToolBox-win-x64" -Recurse -File |
+          if (!(Get-ChildItem "$root/platform-tools" -Filter "scrcpy-server*" -File)) {
+            throw "scrcpy-server is missing from platform-tools."
+          }
+          $scrcpyVersion = (& "$root/platform-tools/scrcpy.exe" --version 2>&1 | Out-String)
+          if ($LASTEXITCODE -ne 0 -or $scrcpyVersion -notmatch "5\.0\.1") { throw "scrcpy runtime verification failed: $scrcpyVersion" }
+          $aria2Version = (& "$root/exe/aria2c.exe" --version 2>&1 | Out-String)
+          if ($LASTEXITCODE -ne 0 -or $aria2Version -notmatch "aria2 version 1\.37\.0") { throw "aria2 runtime verification failed: $aria2Version" }
+
+          Get-ChildItem $root -Recurse -File |
             Measure-Object -Property Length -Sum |
             ForEach-Object { Write-Host ("Published files: " + $_.Count + " | Total bytes: " + $_.Sum) }
 

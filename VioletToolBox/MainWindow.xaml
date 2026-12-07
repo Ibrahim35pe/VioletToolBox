@@ -586,7 +586,7 @@
                                         Header="EDL刷写"
                                         Cursor="Hand" PreviewMouseLeftButtonUp="DirectItem_PreviewMouseLeftButtonUp">
                                         <hc:SideMenuItem.Icon>
-                                            <svg:SvgViewbox Source="images/高通骁龙.svg" Width="16" Height="16"/>
+                                            <svg:SvgViewbox Source="images/芯片、数据.svg" Width="16" Height="16"/>
                                         </hc:SideMenuItem.Icon>
                                     </hc:SideMenuItem>
                                     <hc:SideMenuItem
@@ -746,7 +746,7 @@
                                         Header="Rom专区"
                                         Cursor="Hand" PreviewMouseLeftButtonUp="DirectItem_PreviewMouseLeftButtonUp">
                                         <hc:SideMenuItem.Icon>
-                                            <svg:SvgViewbox Source="images/云端下载.svg" Width="15" Height="17"/>
+                                            <svg:SvgViewbox Source="images/下载.svg" Width="15" Height="17"/>
                                         </hc:SideMenuItem.Icon>
                                     </hc:SideMenuItem>
                                 </hc:SideMenuItem>
@@ -3586,13 +3586,13 @@
                                                 </Button>
                                                 <Button x:Name="ReadOnePlusDdrButton" Margin="0,0,8,8" Click="ReadOnePlusDdrButton_Click" Style="{StaticResource BasicFlashLightButtonStyle}">
                                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                        <svg:SvgViewbox Source="images/闪存.svg" Width="16" Height="16" Margin="0,0,5,0"/>
+                                                        <svg:SvgViewbox Source="images/镜像文件.svg" Width="16" Height="16" Margin="0,0,5,0"/>
                                                         <TextBlock Text="ADB读一加DDR版本" VerticalAlignment="Center"/>
                                                     </StackPanel>
                                                 </Button>
                                                 <Button x:Name="EnableDiagPortButton" Margin="0,0,0,8" Click="EnableDiagPortButton_Click" Style="{StaticResource BasicFlashLightButtonStyle}" ToolTip="需ROOT">
                                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                        <svg:SvgViewbox Source="images/基带.svg" Width="16" Height="16" Margin="0,0,5,0"/>
+                                                        <svg:SvgViewbox Source="images/芯片、数据.svg" Width="16" Height="16" Margin="0,0,5,0"/>
                                                         <TextBlock VerticalAlignment="Center"><Run Language="zh-cn" Text="ADB"/><Run Text="强开基带调试端口"/></TextBlock>
                                                     </StackPanel>
                                                 </Button>
@@ -5805,12 +5805,13 @@
                                                             Height="20"
                                                             FontSize="14"
                                                             FontFamily="Segoe UI Black"/>
-                                                            <svg:SvgViewbox
-                                                            Source="images/neko.svg"
+                                                            <Image
+                                                            Source="neko.png"
                                                             Width="90"
                                                             Height="79"
                                                             Opacity="0.9"
                                                             Margin="0,20,0,0"
+                                                            Stretch="Uniform"
                                                             MouseLeftButtonDown="NekoDownloaderIcon_MouseLeftButtonDown"/>
                                                             <TextBlock
                                                             Text="官方下载器"
@@ -5844,7 +5845,7 @@
                                                             FontSize="14"
                                                             FontFamily="Segoe UI Black"/>
                                                             <svg:SvgViewbox
-                                                            Source="images/ndm.svg"
+                                                            Source="images/下载.svg"
                                                             Width="90"
                                                             Height="79"
                                                             Opacity="0.9"
