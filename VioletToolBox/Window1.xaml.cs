@@ -94,13 +94,40 @@ namespace SmartTool
             }
         }
 
+        private string ResolveAdbExecutable()
+        {
+            string appAdb = System.IO.Path.Combine(
+                AppDomain.CurrentDomain.BaseDirectory, "platform-tools", "adb.exe");
+            if (System.IO.File.Exists(appAdb))
+                return appAdb;
+
+            string sdkAdb = System.IO.Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Android", "Sdk", "platform-tools", "adb.exe");
+            if (System.IO.File.Exists(sdkAdb))
+                return sdkAdb;
+
+            string pathValue = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+            foreach (string directory in pathValue.Split(
+                System.IO.Path.PathSeparator,
+                StringSplitOptions.RemoveEmptyEntries))
+            {
+                string candidate = System.IO.Path.Combine(directory.Trim().Trim('"'), "adb.exe");
+                if (System.IO.File.Exists(candidate))
+                    return candidate;
+            }
+
+            throw new System.IO.FileNotFoundException(
+                "لم يتم العثور على adb.exe. شغّل tools\\Install-AndroidPlatformTools.ps1 بعد مراجعة شروط Google.");
+        }
+
         private Task<int> RunAdbAsync(string args)
         {
             return Task.Run(() =>
             {
-                string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-                string platformTools = System.IO.Path.Combine(baseDir, "platform-tools");
-                string adbPath = System.IO.Path.Combine(platformTools, "adb.exe");
+                string adbPath = ResolveAdbExecutable();
+                string adbDirectory = System.IO.Path.GetDirectoryName(adbPath)
+                    ?? AppDomain.CurrentDomain.BaseDirectory;
 
                 var psi = new ProcessStartInfo
                 {
@@ -110,21 +137,27 @@ namespace SmartTool
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
                     CreateNoWindow = true,
-                    WorkingDirectory = platformTools
+                    WorkingDirectory = adbDirectory
                 };
 
-                using (var p = new Process { StartInfo = psi })
+                using var process = new Process { StartInfo = psi };
+                process.Start();
+                Task<string> outputTask = process.StandardOutput.ReadToEndAsync();
+                Task<string> errorTask = process.StandardError.ReadToEndAsync();
+
+                if (!process.WaitForExit(15000))
                 {
-                    if (!System.IO.File.Exists(adbPath))
-                    {
-                        throw new System.IO.FileNotFoundException("未找到 adb.exe，请将 platform-tools 放在程序同目录。", adbPath);
-                    }
-                    p.Start();
-                    string output = p.StandardOutput.ReadToEnd();
-                    string error = p.StandardError.ReadToEnd();
-                    p.WaitForExit();
-                    return p.ExitCode;
+                    try { process.Kill(entireProcessTree: true); } catch { }
+                    throw new TimeoutException("انتهت مهلة تنفيذ أمر ADB بعد 15 ثانية.");
                 }
+
+                string output = outputTask.GetAwaiter().GetResult();
+                string error = errorTask.GetAwaiter().GetResult();
+                if (process.ExitCode != 0 && !string.IsNullOrWhiteSpace(error))
+                {
+                    System.Diagnostics.Debug.WriteLine("ADB error: " + error);
+                }
+                return process.ExitCode;
             });
         }
 
