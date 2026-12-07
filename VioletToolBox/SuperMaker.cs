@@ -8,6 +8,9 @@ using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 using System.Reflection;
 using System.Linq;
+using System.Security.Cryptography;
+using AFlashTool.Modular.Super;
+using AFlashTool.Modular.Super.LpMake;
 
 namespace OPFlashTool.Services
 {
@@ -24,32 +27,12 @@ namespace OPFlashTool.Services
     public class SuperMaker
     {
         private readonly Action<string> _log;
-        private readonly string _lpmakePath;
-        
         // [新增] 记录参与构建的分区名称列表
         public List<string> ProcessedPartitions { get; private set; } = new List<string>();
 
         public SuperMaker(string binDir, Action<string> logCallback)
         {
-            _log = logCallback;
-            // [Modified] Use binDir or AppDomain.CurrentDomain.BaseDirectory
-            string installDir = binDir; 
-            if (string.IsNullOrEmpty(installDir)) installDir = AppDomain.CurrentDomain.BaseDirectory;
-            
-            // Assuming lpmake.exe is in bin/exe or root
-            _lpmakePath = Path.Combine(installDir, "platform-tools", "lpmake.exe");
-            if (!File.Exists(_lpmakePath))
-            {
-                _lpmakePath = Path.Combine(installDir, "exe", "lpmake.exe");
-            }
-            if (!File.Exists(_lpmakePath))
-            {
-                _lpmakePath = Path.Combine(installDir, "bin", "exe", "lpmake.exe");
-            }
-            if (!File.Exists(_lpmakePath))
-            {
-                _lpmakePath = Path.Combine(installDir, "lpmake.exe");
-            }
+            _log = logCallback ?? throw new ArgumentNullException(nameof(logCallback));
         }
 
         // [新增] 智能入口：从固件根目录构建 super.img
@@ -107,312 +90,263 @@ namespace OPFlashTool.Services
 
         public async Task<bool> MakeSuperImgAsync(string jsonPath, string outputDir, string? imageRootDir = null)
         {
-            // 隐藏：_log("[Info] SuperMaker v20 (Smart Path) Initialized.");
-            if (!File.Exists(_lpmakePath))
-            {
-                _log($"[Error] 找不到 lpmake.exe ({_lpmakePath})，请检查依赖是否正确解压。");
-                return false;
-            }
-
-            string? tempRawDir = null;
-            string? tempParentDir = null;
-            bool ownsTempDirectory = false;
+            string? temporaryOutput = null;
             try
             {
+                if (string.IsNullOrWhiteSpace(jsonPath) || !File.Exists(jsonPath))
+                    throw new FileNotFoundException("لم يتم العثور على ملف تعريف super_def.", jsonPath);
+
                 jsonPath = Path.GetFullPath(jsonPath);
-                // Keep expanded images and native-tool scratch files on the firmware disk.
-                tempParentDir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(string.IsNullOrWhiteSpace(imageRootDir)
-                    ? Path.GetDirectoryName(jsonPath)!
-                    : imageRootDir));
-                if (!Directory.Exists(tempParentDir))
-                    throw new DirectoryNotFoundException($"散包目录不存在: {tempParentDir}");
+                string sourceRoot = Path.GetFullPath(
+                    string.IsNullOrWhiteSpace(imageRootDir)
+                        ? Path.GetDirectoryName(jsonPath)!
+                        : imageRootDir);
+                if (!Directory.Exists(sourceRoot))
+                    throw new DirectoryNotFoundException("مجلد ملفات Firmware غير موجود: " + sourceRoot);
 
-                tempRawDir = Path.Combine(tempParentDir, ".violet-super-" + Guid.NewGuid().ToString("N"));
-                Directory.CreateDirectory(tempRawDir);
-                ownsTempDirectory = true;
-                _log($"临时目录: {tempRawDir}");
-                // 隐藏：_log($"[Info] 正在解析配置文件: {Path.GetFileName(jsonPath)}");
-
-                string jsonContent;
-                using (var reader = File.OpenText(jsonPath))
+                string finalOutputDirectory = outputDir;
+                if (string.IsNullOrWhiteSpace(finalOutputDirectory))
                 {
-                    jsonContent = await reader.ReadToEndAsync();
+                    string imagesDirectory = Path.Combine(sourceRoot, "IMAGES");
+                    finalOutputDirectory = Directory.Exists(imagesDirectory) ? imagesDirectory : sourceRoot;
                 }
-                
-                // [Modified] Removed AppJsonContext dependence
-                SuperDef? def = JsonSerializer.Deserialize<SuperDef>(jsonContent);
-                
-                // 清空上一轮的分区记录
+                finalOutputDirectory = Path.GetFullPath(finalOutputDirectory);
+                Directory.CreateDirectory(finalOutputDirectory);
+
+                string outputPath = Path.Combine(finalOutputDirectory, "super.img");
+                temporaryOutput = outputPath + ".building-" + Guid.NewGuid().ToString("N") + ".tmp";
+
+                _log("[1/4] تحليل super_def والتحقق من ملفات الأقسام...");
+                DynamicSuperPlan plan = await Task.Run(() => DynamicSuperPlanner.Create(sourceRoot, jsonPath));
+
+                if (plan.BlockDeviceSize == 0 || plan.BlockDeviceSize > long.MaxValue)
+                    throw new InvalidDataException("حجم super المحدد في ملف التعريف خارج النطاق المدعوم.");
+
                 ProcessedPartitions.Clear();
+                ProcessedPartitions.AddRange(
+                    plan.Images.Select(image => image.PartitionName)
+                        .Where(name => !string.IsNullOrWhiteSpace(name))
+                        .Distinct(StringComparer.OrdinalIgnoreCase));
 
-                if (def?.BlockDevices == null || def.BlockDevices.Count == 0)
+                _log($"[2/4] تحقق بنية LP: الحجم={plan.BlockDeviceSize:N0} بايت، أقسام ديناميكية={plan.Images.Count}، metadata={plan.MetadataImage.LongLength:N0} بايت.");
+                ValidateSuperImagePlan(plan);
+
+                long targetSize = checked((long)plan.BlockDeviceSize);
+                string volumeRoot = Path.GetPathRoot(outputPath)
+                    ?? throw new InvalidOperationException("تعذر تحديد وحدة التخزين الخاصة بمجلد الإخراج.");
+                var drive = new DriveInfo(volumeRoot);
+                if (drive.AvailableFreeSpace < targetSize)
                 {
-                    _log("[Error] JSON 格式无效: 缺少 block_devices 定义");
-                    return false;
+                    throw new IOException(
+                        $"المساحة الحرة غير كافية لإنشاء super.img كامل. المطلوب قرابة {targetSize / 1024d / 1024 / 1024:F2} GB، والمتاح {drive.AvailableFreeSpace / 1024d / 1024 / 1024:F2} GB.");
                 }
 
-                string baseDir = tempParentDir;
-                // 隐藏：_log($"[Info] 镜像搜索根目录: {baseDir}");
+                _log("[3/4] إنشاء صورة super.img كاملة باستخدام محرك LP الداخلي؛ لا يلزم lpmake.exe خارجي.");
+                await Task.Run(() => WriteSuperImage(plan, temporaryOutput, _log));
 
-                var device = def!.BlockDevices[0];
-                long deviceSize = 0;
-                if (!string.IsNullOrEmpty(device.Size))
-                {
-                    string sizeStr = device.Size.Replace(",", "").Replace("_", "").Trim();
-                    if (sizeStr.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
-                    {
-                        try { deviceSize = Convert.ToInt64(sizeStr, 16); } catch { }
-                    }
-                    else
-                    {
-                        long.TryParse(sizeStr, out deviceSize);
-                    }
-                }
+                _log("[4/4] التحقق النهائي من طول الملف وبيانات metadata...");
+                VerifySuperImageFile(plan, temporaryOutput);
 
-                if (deviceSize == 0) _log("[Warn] Device Size 解析结果为 0! 请检查 JSON。");
-                // 隐藏：else _log($"[Info] 解析后的 Device Size: {deviceSize}");
+                // Preserve an existing output until the new image is fully built and verified.
+                File.Move(temporaryOutput, outputPath, overwrite: true);
+                temporaryOutput = null;
 
-                long alignment = 0;
-                if (!string.IsNullOrEmpty(device.Alignment))
-                {
-                    string alignStr = device.Alignment.Replace(",", "").Replace("_", "").Trim();
-                    if (alignStr.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
-                    {
-                        try { alignment = Convert.ToInt64(alignStr, 16); } catch { }
-                    }
-                    else
-                    {
-                        long.TryParse(alignStr, out alignment);
-                    }
-                }
-
-                var args = new StringBuilder();
-                args.Append($"--device-size {deviceSize} ");
-                args.Append("--super-name super ");
-                args.Append("--metadata-size 65536 ");
-                args.Append("--metadata-slots 2 ");
-                args.Append($"--alignment {alignment} ");
-                args.Append("--force-full-image ");
-
-                // 输出路径：优先用户指定目录，其次 imageRootDir/IMAGES，其次 imageRootDir，其次 JSON 目录
-                string finalOutputDir = outputDir;
-                if (string.IsNullOrEmpty(finalOutputDir))
-                {
-                    if (!string.IsNullOrEmpty(imageRootDir))
-                    {
-                        if (imageRootDir!.EndsWith("IMAGES", StringComparison.OrdinalIgnoreCase))
-                        {
-                            finalOutputDir = imageRootDir;
-                        }
-                        else
-                        {
-                            string imagesSubDir = Path.Combine(imageRootDir, "IMAGES");
-                            finalOutputDir = Directory.Exists(imagesSubDir) ? imagesSubDir : imageRootDir;
-                        }
-                    }
-                    else
-                    {
-                        finalOutputDir = Path.GetDirectoryName(jsonPath) ?? "";
-                    }
-                }
-
-                string outputPath = Path.Combine(Path.GetFullPath(finalOutputDir), "super.img");
-
-                if (def.Groups != null)
-                {
-                    foreach (var group in def.Groups)
-                    {
-                        if (group.Name == "default") continue;
-                        if (long.TryParse(group.MaximumSize, out long maxSize))
-                        {
-                             args.Append($"--group {group.Name}:{maxSize} ");
-                        }
-                    }
-                }
-
-                if (def.Partitions != null)
-                {
-                    foreach (var part in def.Partitions)
-                    {
-                        if (part == null) continue;
-                        
-                        // 记录分区名
-                        if (!string.IsNullOrEmpty(part.Name)) ProcessedPartitions.Add(part.Name);
-
-                        if (!long.TryParse(part.Size, out long size)) size = 0;
-                        string? imgPath = null;
-
-                        if (!string.IsNullOrEmpty(part.Path))
-                        {
-                            string relativePath = part!.Path!.Replace("/", "\\");
-                            string tempPath = Path.Combine(baseDir, relativePath);
-                            if (!File.Exists(tempPath) && relativePath.StartsWith("IMAGES\\", StringComparison.OrdinalIgnoreCase))
-                            {
-                                string altPath = Path.Combine(baseDir, relativePath.Substring(7));
-                                if (File.Exists(altPath))
-                                {
-                                    tempPath = altPath;
-                                    _log($"[Info] 路径自动修正: {part.Path} -> {tempPath}");
-                                }
-                            }
-
-                            if (File.Exists(tempPath))
-                            {
-                                imgPath = tempPath;
-                                
-                                if (SparseImageHandler.IsSparseImage(imgPath))
-                                {
-                                    string rawFileName = Path.GetFileNameWithoutExtension(imgPath) + ".raw";
-                                    string rawPath = Path.Combine(tempRawDir, rawFileName);
-                                    _log($"{Path.GetFileName(imgPath)} > {rawFileName}...");
-                                    
-                                    if (await Task.Run(() => SparseImageHandler.Unsparse(imgPath, rawPath)))
-                                    {
-                                        _log("COLOR:Green| OK");
-                                        imgPath = rawPath;
-                                    }
-                                    else
-                                    {
-                                        _log(" Failed! (Using original)");
-                                    }
-                                }
-
-                                try 
-                                {
-                                    using (var fs = new FileStream(imgPath, FileMode.Open, FileAccess.ReadWrite))
-                                    {
-                                        long imgSize = fs.Length;
-                                        if (imgSize % 4096 != 0)
-                                        {
-                                            long padding = 4096 - (imgSize % 4096);
-                                            fs.Seek(0, SeekOrigin.End);
-                                            fs.Write(new byte[padding], 0, (int)padding);
-                                            imgSize += padding;
-                                        }
-                                        if (imgSize > size) size = imgSize;
-                                    }
-                                }
-                                catch (Exception ex) { _log($"[Warn] 镜像检查失败: {ex.Message}"); }
-                            }
-                            else
-                            {
-                                _log($"[Warn] 文件缺失: {part.Name} ({part.Path}) -> 生成空分区");
-                            }
-                        }
-
-                        string groupName = !string.IsNullOrEmpty(part.GroupName) ? part.GroupName : part.Group;
-                        if (string.IsNullOrEmpty(groupName)) groupName = "default";
-
-                        args.Append($"--partition {part.Name}:readonly:{size}:{groupName} ");
-                        if (imgPath != null) args.Append($"--image {part.Name}=\"{imgPath}\" ");
-                    }
-                }
-
-                args.Append($"--output \"{outputPath}\" ");
-
-                _log("正在制作刷机包，速度由电脑磁盘决定，请耐心等待...");
-                var outputDirPath = Path.GetDirectoryName(outputPath);
-                Directory.CreateDirectory(string.IsNullOrEmpty(outputDirPath) ? "." : outputDirPath);
-                if (File.Exists(outputPath)) File.Delete(outputPath);
-
-                var psi = new ProcessStartInfo
-                {
-                    FileName = Path.GetFullPath(_lpmakePath),
-                    Arguments = args.ToString(),
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    WorkingDirectory = tempRawDir
-                };
-                // Only the child process inherits these overrides; system TEMP stays unchanged.
-                psi.Environment["TEMP"] = tempRawDir;
-                psi.Environment["TMP"] = tempRawDir;
-                psi.Environment["TMPDIR"] = tempRawDir;
-
-                var outputBuffer = new StringBuilder();
-                using (var proc = new Process { StartInfo = psi })
-                {
-                    // 过滤 lpmake 的冗余输出，仅保留关键信息
-                    DataReceivedEventHandler handler = (s, e) => {
-                        if (!string.IsNullOrWhiteSpace(e.Data))
-                        {
-                            if (e.Data.Contains("will resize")) return;
-                            if (e.Data.Contains("Invalid sparse")) return;
-                            if (e.Data.Contains("I lpmake")) return;
-                            if (e.Data.StartsWith(" ")) return; // 过滤缩进信息
-
-                            _log($"[信息] {e.Data}");
-                            outputBuffer.AppendLine(e.Data);
-                        }
-                    };
-                    proc.OutputDataReceived += handler;
-                    proc.ErrorDataReceived += handler;
-
-                    proc.Start();
-                    proc.BeginOutputReadLine();
-                    proc.BeginErrorReadLine();
-                    await Task.Run(() => proc.WaitForExit());
-
-                    if (proc.ExitCode == 0)
-                    {
-                        // 隐藏：_log($"[成功] super.img 构建完毕");
-
-                        // 等待文件句柄释放
-                        for (int retries = 0; retries < 5; retries++)
-                        {
-                            try
-                            {
-                                using (var fs = File.Open(outputPath, FileMode.Open, FileAccess.Read, FileShare.None)) { }
-                                break;
-                            }
-                            catch
-                            {
-                                await Task.Delay(800);
-                            }
-                        }
-
-                        // [Modified] Removed post-processing that depends on SparseImageHandler and complex logic for now
-                        // 隐藏：_log($"[路径] {outputPath}");
-                        // 不再打开文件夹：try { Process.Start("explorer.exe", $"/select,\"{outputPath}\""); } catch { }
-                        return true;
-                    }
-                    else
-                    {
-                        _log($"[失败] lpmake 错误码: {proc.ExitCode}");
-                        if (outputBuffer.Length > 0) _log($"[失败] 详细错误:\n{outputBuffer}");
-                        return false;
-                    }
-                }
+                _log($"[نجاح] تم إنشاء super.img والتحقق منه: {outputPath}");
+                _log($"[معلومات] عدد الأقسام الديناميكية: {ProcessedPartitions.Count} | الحجم الكامل: {targetSize:N0} bytes");
+                return true;
             }
             catch (Exception ex)
             {
-                _log($"[Exception] {ex.Message}");
+                _log("[فشل] لم يتم اعتماد صورة super.img: " + ex.Message);
                 return false;
             }
             finally
             {
-                if (ownsTempDirectory && tempRawDir != null &&
-                    string.Equals(Path.GetDirectoryName(tempRawDir), tempParentDir, StringComparison.OrdinalIgnoreCase) &&
-                    Directory.Exists(tempRawDir))
+                if (!string.IsNullOrWhiteSpace(temporaryOutput) && File.Exists(temporaryOutput))
                 {
-                    try { Directory.Delete(tempRawDir, true); }
+                    try
+                    {
+                        File.Delete(temporaryOutput);
+                    }
                     catch (Exception cleanupError)
                     {
-                        _log($"[Warn] 临时目录清理失败，请在任务结束后手动清理: {tempRawDir} ({cleanupError.Message})");
+                        _log("[تحذير] تعذر حذف ملف البناء المؤقت: " + cleanupError.Message);
                     }
                 }
             }
         }
 
-        private long AlignOffset(long current, long alignment)
+        private static void ValidateSuperImagePlan(DynamicSuperPlan plan)
         {
-            if (alignment == 0) return current;
-            long remainder = current % alignment;
-            if (remainder == 0) return current;
-            return current + (alignment - remainder);
+            if (plan.MetadataImage == null || plan.MetadataImage.Length == 0)
+                throw new InvalidDataException("LP metadata image فارغ.");
+
+            if ((ulong)plan.MetadataImage.LongLength > plan.BlockDeviceSize)
+                throw new InvalidDataException("حجم metadata أكبر من مساحة super الفعلية.");
+
+            if (plan.Metadata.BlockDevices.Count != 1)
+                throw new NotSupportedException("منشئ super.img الحالي يدعم جهاز super منطقيًا واحدًا فقط.");
+
+            var ranges = new List<(ulong Start, ulong End, string Partition)>();
+            foreach (DynamicSuperImage image in plan.Images)
+            {
+                if (image.ExpandedSize < 0)
+                    throw new InvalidDataException($"حجم الصورة غير صالح للقسم {image.PartitionName}.");
+
+                if (!string.IsNullOrWhiteSpace(image.SourcePath) && !File.Exists(image.SourcePath))
+                    throw new FileNotFoundException($"ملف القسم غير موجود: {image.PartitionName}", image.SourcePath);
+
+                LpMetadataPartition? partition = plan.Metadata.Partitions.FirstOrDefault(item =>
+                    item.Name.Equals(image.PartitionName, StringComparison.Ordinal));
+                if (partition == null)
+                    throw new InvalidDataException($"القسم {image.PartitionName} غير موجود في LP metadata.");
+
+                ulong allocatedBytes = 0;
+                for (uint i = 0; i < partition.NumExtents; i++)
+                {
+                    int extentIndex = checked((int)(partition.FirstExtentIndex + i));
+                    if (extentIndex < 0 || extentIndex >= plan.Metadata.Extents.Count)
+                        throw new InvalidDataException($"فهرس extent خارج النطاق للقسم {image.PartitionName}.");
+
+                    LpMetadataExtent extent = plan.Metadata.Extents[extentIndex];
+                    if (extent.TargetType != LpMakeConstants.LP_TARGET_TYPE_LINEAR)
+                        continue;
+
+                    if (extent.TargetSource != 0)
+                        throw new NotSupportedException($"القسم {image.PartitionName} يعتمد على جهاز كتلة إضافي غير مدعوم.");
+
+                    ulong start = checked(extent.TargetData * (ulong)LpMakeConstants.LP_SECTOR_SIZE);
+                    ulong length = checked(extent.NumSectors * (ulong)LpMakeConstants.LP_SECTOR_SIZE);
+                    ulong end = checked(start + length);
+                    if (start < (ulong)plan.MetadataImage.LongLength || end > plan.BlockDeviceSize)
+                        throw new InvalidDataException($"extent للقسم {image.PartitionName} يتجاوز منطقة البيانات المسموح بها في super.");
+
+                    allocatedBytes = checked(allocatedBytes + length);
+                    ranges.Add((start, end, image.PartitionName));
+                }
+
+                if ((ulong)image.ExpandedSize > allocatedBytes)
+                    throw new InvalidDataException(
+                        $"حجم صورة {image.PartitionName} أكبر من المساحة المخصصة لها: {image.ExpandedSize} > {allocatedBytes}.");
+            }
+
+            var ordered = ranges.OrderBy(range => range.Start).ThenBy(range => range.End).ToArray();
+            for (int i = 1; i < ordered.Length; i++)
+            {
+                if (ordered[i].Start < ordered[i - 1].End)
+                {
+                    throw new InvalidDataException(
+                        $"تداخل extents بين القسمين {ordered[i - 1].Partition} و{ordered[i].Partition}؛ تم إيقاف البناء لمنع تلف الصورة.");
+                }
+            }
         }
-    }
+
+        private static void WriteSuperImage(
+            DynamicSuperPlan plan,
+            string outputPath,
+            Action<string> log)
+        {
+            const int bufferSize = 4 * 1024 * 1024;
+            byte[] buffer = new byte[bufferSize];
+
+            using var output = new FileStream(
+                outputPath,
+                FileMode.CreateNew,
+                FileAccess.ReadWrite,
+                FileShare.None,
+                bufferSize,
+                FileOptions.RandomAccess);
+
+            output.SetLength(checked((long)plan.BlockDeviceSize));
+            output.Position = 0;
+            output.Write(plan.MetadataImage, 0, plan.MetadataImage.Length);
+
+            foreach (DynamicSuperImage image in plan.Images)
+            {
+                LpMetadataPartition partition = plan.Metadata.Partitions.First(item =>
+                    item.Name.Equals(image.PartitionName, StringComparison.Ordinal));
+
+                if (image.ExpandedSize == 0 || string.IsNullOrWhiteSpace(image.SourcePath))
+                {
+                    log($"[فارغ] {image.PartitionName}: لا توجد صورة مصدر؛ ستظل extents بصفر كما يحدد ملف التعريف.");
+                    continue;
+                }
+
+                log($"[كتابة] {image.PartitionName}: {image.ExpandedSize:N0} بايت من {Path.GetFileName(image.SourcePath)}");
+                using Stream source = DynamicSuperPlanner.OpenExpandedImage(image);
+                long remainingSource = image.ExpandedSize;
+                long writtenSource = 0;
+                using IncrementalHash sourceHash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+
+                for (uint i = 0; i < partition.NumExtents && remainingSource > 0; i++)
+                {
+                    LpMetadataExtent extent = plan.Metadata.Extents[
+                        checked((int)(partition.FirstExtentIndex + i))];
+                    if (extent.TargetType != LpMakeConstants.LP_TARGET_TYPE_LINEAR)
+                        continue;
+
+                    ulong extentOffset = checked(extent.TargetData * (ulong)LpMakeConstants.LP_SECTOR_SIZE);
+                    ulong extentLength = checked(extent.NumSectors * (ulong)LpMakeConstants.LP_SECTOR_SIZE);
+                    long bytesToCopy = checked((long)Math.Min(extentLength, (ulong)remainingSource));
+
+                    output.Position = checked((long)extentOffset);
+                    while (bytesToCopy > 0)
+                    {
+                        int wanted = (int)Math.Min(buffer.Length, bytesToCopy);
+                        int read = source.Read(buffer, 0, wanted);
+                        if (read <= 0)
+                        {
+                            throw new EndOfStreamException(
+                                $"انتهت بيانات الصورة قبل اكتمال القسم {image.PartitionName}.");
+                        }
+
+                        output.Write(buffer, 0, read);
+                        sourceHash.AppendData(buffer, 0, read);
+                        bytesToCopy -= read;
+                        remainingSource -= read;
+                        writtenSource += read;
+                    }
+                    // المساحة المتبقية داخل extent لا تحتاج إلى كتابة: الملف المؤقت جديد ومملوء بصفر افتراضيًا.
+                }
+
+                if (remainingSource != 0)
+                {
+                    throw new EndOfStreamException(
+                        $"لم تتم كتابة كامل صورة القسم {image.PartitionName}. المتبقي: {remainingSource} بايت.");
+                }
+
+                string digest = Convert.ToHexString(sourceHash.GetHashAndReset()).ToLowerInvariant();
+                log($"[تحقق] {image.PartitionName}: تمت كتابة {writtenSource:N0} بايت، SHA-256 للمصدر/البيانات المكتوبة: {digest}");
+            }
+
+            output.Flush(flushToDisk: true);
+        }
+
+        private static void VerifySuperImageFile(DynamicSuperPlan plan, string outputPath)
+        {
+            var info = new FileInfo(outputPath);
+            if (!info.Exists || info.Length != checked((long)plan.BlockDeviceSize))
+            {
+                throw new InvalidDataException(
+                    $"حجم super.img النهائي غير مطابق. المطلوب {plan.BlockDeviceSize}، الناتج {(info.Exists ? info.Length : 0)}.");
+            }
+
+            byte[] metadata = new byte[plan.MetadataImage.Length];
+            using var input = new FileStream(outputPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            int offset = 0;
+            while (offset < metadata.Length)
+            {
+                int read = input.Read(metadata, offset, metadata.Length - offset);
+                if (read == 0)
+                    throw new EndOfStreamException("تعذر قراءة metadata من super.img بعد الكتابة.");
+                offset += read;
+            }
+
+            if (!metadata.AsSpan().SequenceEqual(plan.MetadataImage))
+                throw new InvalidDataException("بيانات LP metadata في super.img لا تطابق metadata التي تم إنشاؤها.");
+
+            input.Flush();
+        }
 
     // --- JSON 数据模型 ---
 
