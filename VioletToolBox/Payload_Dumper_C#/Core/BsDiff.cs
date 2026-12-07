@@ -116,7 +116,7 @@ public static class BsDiff
     private static byte[] DecompressBZip2(byte[] data)
     {
         using var input = new MemoryStream(data, writable: false);
-        using var bz = new BZip2Stream(input, SharpCompress.Compressors.CompressionMode.Decompress, false);
+        using var bz = BZip2Stream.Create(input, SharpCompress.Compressors.CompressionMode.Decompress, false);
         using var output = new MemoryStream();
         bz.CopyTo(output);
         return output.ToArray();
