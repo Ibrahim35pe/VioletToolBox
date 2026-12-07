@@ -33,7 +33,7 @@ jobs:
         run: dotnet restore VioletToolBox.sln --runtime win-x64 -p:SelfContained=true
 
       - name: Build solution
-        run: dotnet build VioletToolBox.sln --configuration Release --runtime win-x64 -p:SelfContained=true --no-restore
+        run: dotnet build VioletToolBox.sln --configuration Release --no-restore
 
       - name: Publish self-contained Windows x64
         run: dotnet publish VioletToolBox/SmartTool.csproj --configuration Release --runtime win-x64 --self-contained true -p:SelfContained=true --no-restore --output artifacts/VioletToolBox-win-x64
