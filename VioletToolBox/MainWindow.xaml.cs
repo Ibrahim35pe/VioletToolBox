@@ -20263,6 +20263,8 @@ public partial class MainWindow : Window
             report.Add(await FormatSelfCheckToolAsync("Fastboot", fastbootPath, "--version"));
             report.Add(await FormatSelfCheckToolAsync("scrcpy", scrcpyPath, "--version"));
             report.Add(await FormatSelfCheckToolAsync("aria2", aria2Path, "--version"));
+            report.Add(await CheckAdbDeviceVisibilityAsync(adbPath));
+            report.Add(await CheckFastbootDeviceVisibilityAsync(fastbootPath));
             report.Add(FormatSelfCheckFile("MagiskBoot", magiskbootPath));
             report.Add(FormatSelfCheckFile("Qualcomm Sahara", Path.Combine(appRoot, "QSaharaServer.exe")));
             report.Add(FormatSelfCheckFile("Qualcomm Firehose loader", Path.Combine(appRoot, "fh_loader.exe")));
@@ -20295,8 +20297,22 @@ public partial class MainWindow : Window
                 report.Add("راجع شروط Google أولًا، ثم اكتب YES داخل المثبت للموافقة.");
             }
 
+            try
+            {
+                string[] ports = System.IO.Ports.SerialPort.GetPortNames()
+                    .OrderBy(port => port, StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+                report.Add(ports.Length > 0
+                    ? "[INFO] منافذ COM الظاهرة في Windows: " + string.Join(", ", ports)
+                    : "[WARN] لم يظهر منفذ COM؛ لا يمكن اعتبار ذلك وحده دليلًا على فشل Qualcomm EDL.");
+            }
+            catch (Exception ex)
+            {
+                report.Add("[WARN] تعذر تعداد منافذ COM: " + ex.Message);
+            }
+
             report.Add("[WARN] تعريف USB وQualcomm يعتمد على جهاز الكمبيوتر وطراز الهاتف؛ لم يتم تعديل التعريفات.");
-            report.Add("النتيجة تخص وجود الملفات وإصداراتها فقط، وليست اختبار تفليش على هاتف حقيقي.");
+            report.Add("فحوص ADB/Fastboot أعلاه للقراءة فقط، ولا تنفذ أوامر كتابة أو مسح أو تفليش.");
             return string.Join(Environment.NewLine, report);
         }
 
@@ -20332,6 +20348,157 @@ public partial class MainWindow : Window
             return File.Exists(path)
                 ? "[OK] " + label + " — " + path
                 : "[MISSING] " + label + " — " + path;
+        }
+
+        private static async Task<string> CheckAdbDeviceVisibilityAsync(string adbPath)
+        {
+            if (string.IsNullOrWhiteSpace(adbPath) || !File.Exists(adbPath))
+            {
+                return "[WARN] فحص اتصال ADB متخطّى لأن adb.exe غير مثبت.";
+            }
+
+            try
+            {
+                using var process = new Process();
+                process.StartInfo = new ProcessStartInfo
+                {
+                    FileName = adbPath,
+                    Arguments = "devices -l",
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                };
+
+                if (!process.Start())
+                {
+                    return "[WARN] تعذر تشغيل فحص ADB devices.";
+                }
+
+                Task<string> outputTask = process.StandardOutput.ReadToEndAsync();
+                Task<string> errorTask = process.StandardError.ReadToEndAsync();
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                try
+                {
+                    await process.WaitForExitAsync(timeout.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch { }
+                    return "[WARN] انتهت مهلة فحص ADB devices بعد 10 ثوانٍ.";
+                }
+
+                string output = (await outputTask) + Environment.NewLine + (await errorTask);
+                if (process.ExitCode != 0)
+                {
+                    return "[WARN] فشل أمر ADB devices: " + output.Trim();
+                }
+
+                var deviceLines = output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+                    .Select(line => line.Trim())
+                    .Where(line => !line.StartsWith("List of devices", StringComparison.OrdinalIgnoreCase))
+                    .Where(line => !line.StartsWith("* daemon", StringComparison.OrdinalIgnoreCase))
+                    .Where(line => !line.StartsWith("adb server", StringComparison.OrdinalIgnoreCase))
+                    .ToArray();
+
+                if (deviceLines.Length == 0)
+                {
+                    return "[WARN] ADB سليم لكن لا يوجد هاتف ظاهر. تحقق من الكابل وUSB debugging وتعريف USB.";
+                }
+
+                var visible = new List<string>();
+                var notReady = new List<string>();
+                foreach (string line in deviceLines)
+                {
+                    string[] fields = Regex.Split(line, @"\s+");
+                    if (fields.Length >= 2 && fields[1].Equals("device", StringComparison.OrdinalIgnoreCase))
+                    {
+                        visible.Add(fields[0]);
+                    }
+                    else
+                    {
+                        notReady.Add(line);
+                    }
+                }
+
+                var result = new List<string>();
+                if (visible.Count > 0)
+                {
+                    result.Add("[OK] أجهزة ADB الجاهزة: " + string.Join(", ", visible));
+                }
+                if (notReady.Count > 0)
+                {
+                    result.Add("[WARN] أجهزة ADB غير جاهزة (مثل unauthorized/offline): " + string.Join(" | ", notReady));
+                }
+                return string.Join(Environment.NewLine, result);
+            }
+            catch (Exception ex)
+            {
+                return "[WARN] تعذر فحص اتصال ADB: " + ex.Message;
+            }
+        }
+
+        private static async Task<string> CheckFastbootDeviceVisibilityAsync(string fastbootPath)
+        {
+            if (string.IsNullOrWhiteSpace(fastbootPath) || !File.Exists(fastbootPath))
+            {
+                return "[WARN] فحص اتصال Fastboot متخطّى لأن fastboot.exe غير مثبت.";
+            }
+
+            try
+            {
+                using var process = new Process();
+                process.StartInfo = new ProcessStartInfo
+                {
+                    FileName = fastbootPath,
+                    Arguments = "devices",
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                };
+
+                if (!process.Start())
+                {
+                    return "[WARN] تعذر تشغيل فحص Fastboot devices.";
+                }
+
+                Task<string> outputTask = process.StandardOutput.ReadToEndAsync();
+                Task<string> errorTask = process.StandardError.ReadToEndAsync();
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                try
+                {
+                    await process.WaitForExitAsync(timeout.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch { }
+                    return "[WARN] انتهت مهلة فحص Fastboot devices بعد 10 ثوانٍ.";
+                }
+
+                string output = (await outputTask) + Environment.NewLine + (await errorTask);
+                if (process.ExitCode != 0)
+                {
+                    return "[WARN] فشل أمر Fastboot devices: " + output.Trim();
+                }
+
+                string[] connected = Regex.Matches(
+                        output,
+                        @"(?m)^\s*(\S+)\s+fastboot\s*$",
+                        RegexOptions.IgnoreCase)
+                    .Cast<Match>()
+                    .Select(match => match.Groups[1].Value)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+
+                return connected.Length > 0
+                    ? "[OK] أجهزة Fastboot الجاهزة: " + string.Join(", ", connected)
+                    : "[WARN] Fastboot سليم لكن لا يوجد هاتف ظاهر في وضع Fastboot. هذا طبيعي إذا كان الهاتف في Android.";
+            }
+            catch (Exception ex)
+            {
+                return "[WARN] تعذر فحص اتصال Fastboot: " + ex.Message;
+            }
         }
 
         private static async Task<string> FormatSelfCheckToolAsync(string label, string path, string arguments)
