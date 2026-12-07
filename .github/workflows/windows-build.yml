@@ -1,0 +1,55 @@
+name: Windows Build
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build VioletToolBox (Windows x64)
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+          cache: true
+          cache-dependency-path: '**/*.csproj'
+
+      - name: Restore solution
+        run: dotnet restore VioletToolBox.sln
+
+      - name: Build solution
+        run: dotnet build VioletToolBox.sln --configuration Release --no-restore
+
+      - name: Publish Windows x64
+        run: dotnet publish VioletToolBox/SmartTool.csproj --configuration Release --runtime win-x64 --self-contained false --no-restore --output artifacts/VioletToolBox-win-x64
+
+      - name: Package publish output
+        shell: pwsh
+        run: |
+          if (!(Test-Path "artifacts/VioletToolBox-win-x64/VioletToolBox.exe")) {
+            throw "Publish output does not contain VioletToolBox.exe"
+          }
+          Compress-Archive -Path "artifacts/VioletToolBox-win-x64/*" -DestinationPath "artifacts/VioletToolBox-win-x64.zip" -Force
+
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: VioletToolBox-win-x64
+          path: artifacts/VioletToolBox-win-x64.zip
+          if-no-files-found: error
+          retention-days: 30
