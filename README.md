@@ -114,22 +114,51 @@ VioletToolBox صندوق أدوات مخصص لمطوري أجهزة Android و�
 - **الأدوات:** ADB وFastboot وأدوات الشركة المصنّعة أو ملفات Firehose عند استخدام الوظائف التي تتطلبها.
 - **التوافق:** تختلف الوظائف حسب الشركة والطراز وإصدار Android وحالة Bootloader ووجود ROOT. ظهور وظيفة في البرنامج لا يعني أنها مدعومة على كل الأجهزة.
 
-## البناء من المصدر
+## البناء من المصدر على Windows
 
-بعد تثبيت Git و.NET 8 SDK على Windows، افتح PowerShell داخل مجلد المستودع ونفّذ:
+> **مهم:** هذا مشروع WPF لسطح مكتب Windows، ولا يمكن بناء ملف APK منه. استخدم Windows 10/11 أو Windows runner في GitHub Actions.
+
+### المتطلبات
+
+- Windows 10 أو Windows 11.
+- .NET 8 SDK.
+- اتصال بالإنترنت لاستعادة حزم NuGet.
+
+### البناء المحلي
+
+افتح PowerShell في مجلد المستودع الرئيسي، حيث يوجد الملف `VioletToolBox.sln`، ثم نفّذ الأوامر بالترتيب:
 
 ```powershell
-dotnet restore VioletToolBox/SmartTool.csproj
-dotnet build VioletToolBox/SmartTool.csproj -c Debug
+dotnet --info
+dotnet restore VioletToolBox.sln
+dotnet build VioletToolBox.sln --configuration Release --no-restore
 ```
 
-لنشر نسخة Windows x64:
+### إنشاء نسخة تشغيل Windows x64
 
 ```powershell
-dotnet publish VioletToolBox/SmartTool.csproj -c Release -r win-x64 --self-contained false
+dotnet publish VioletToolBox/SmartTool.csproj --configuration Release --runtime win-x64 --self-contained false --no-restore --output artifacts/VioletToolBox-win-x64
 ```
 
-قد تحتاج حزمة النشر إلى ملفات تشغيل مساعدة وأدوات خارجية بحسب إعدادات الإصدار. لا تحذف ملفات DLL أو مجلدات الأدوات أو ملفات PEM أو الأدوات التنفيذية المطلوبة من حزمة التشغيل.
+بعد اكتمال النشر ستجد البرنامج داخل:
+
+```text
+artifacts/VioletToolBox-win-x64/VioletToolBox.exe
+```
+
+هذه النسخة تعتمد على وجود **.NET 8 Desktop Runtime** على جهاز التشغيل، كما يجب الاحتفاظ بكل ملفات DLL ومجلدات الأدوات والملفات المساعدة التي ينتجها النشر.
+
+### البناء التلقائي عبر GitHub Actions
+
+أُضيف Workflow خاص ببناء Windows x64. يعمل تلقائيًا عند Push إلى فرع `main` أو فتح Pull Request يستهدفه، ويمكن تشغيله يدويًا من تبويب **Actions** باختيار **Windows Build** ثم **Run workflow**.
+
+عند نجاح البناء:
+1. افتح تبويب **Actions** في المستودع.
+2. اختر أحدث عملية **Windows Build** مكتملة بنجاح.
+3. نزّل العنصر **VioletToolBox-win-x64** من قسم Artifacts.
+4. فك ضغط الملف وشغّل `VioletToolBox.exe` مع الاحتفاظ ببقية الملفات.
+
+ملف البناء التلقائي: [.github/workflows/windows-build.yml](.github/workflows/windows-build.yml).
 
 ## السلامة والمسؤولية
 
