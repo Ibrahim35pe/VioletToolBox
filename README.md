@@ -121,23 +121,23 @@ VioletToolBox صندوق أدوات مخصص لمطوري أجهزة Android و�
 ### المتطلبات
 
 - Windows 10 أو Windows 11.
-- .NET 8 SDK.
+- .NET 8 SDK على جهاز البناء فقط.
 - اتصال بالإنترنت لاستعادة حزم NuGet.
 
 ### البناء المحلي
 
-افتح PowerShell في مجلد المستودع الرئيسي، حيث يوجد الملف `VioletToolBox.sln`، ثم نفّذ الأوامر بالترتيب:
+افتح PowerShell في مجلد المستودع الرئيسي، حيث يوجد الملف `VioletToolBox.sln`، ثم نفّذ:
 
 ```powershell
 dotnet --info
-dotnet restore VioletToolBox.sln
-dotnet build VioletToolBox.sln --configuration Release --no-restore
+dotnet restore VioletToolBox.sln --runtime win-x64 -p:SelfContained=true
+dotnet build VioletToolBox.sln --configuration Release --runtime win-x64 -p:SelfContained=true --no-restore
 ```
 
-### إنشاء نسخة تشغيل Windows x64
+### إنشاء نسخة Windows x64 مستقلة
 
 ```powershell
-dotnet publish VioletToolBox/SmartTool.csproj --configuration Release --runtime win-x64 --self-contained false --no-restore --output artifacts/VioletToolBox-win-x64
+dotnet publish VioletToolBox/SmartTool.csproj --configuration Release --runtime win-x64 --self-contained true -p:SelfContained=true --no-restore --output artifacts/VioletToolBox-win-x64
 ```
 
 بعد اكتمال النشر ستجد البرنامج داخل:
@@ -146,19 +146,20 @@ dotnet publish VioletToolBox/SmartTool.csproj --configuration Release --runtime 
 artifacts/VioletToolBox-win-x64/VioletToolBox.exe
 ```
 
-هذه النسخة تعتمد على وجود **.NET 8 Desktop Runtime** على جهاز التشغيل، كما يجب الاحتفاظ بكل ملفات DLL ومجلدات الأدوات والملفات المساعدة التي ينتجها النشر.
+هذه النسخة تتضمن .NET Runtime وWPF runtime اللازمين، لذلك لا يحتاج الكمبيوتر المستهدف إلى تثبيت .NET 8 Desktop Runtime مسبقًا. يجب نقل مجلد النشر كاملًا وعدم تشغيل ملف EXE منفردًا أو حذف ملفات DLL والأدوات المساعدة ومجلدات الموارد.
 
 ### البناء التلقائي عبر GitHub Actions
 
-أُضيف Workflow خاص ببناء Windows x64. يعمل تلقائيًا عند Push إلى فرع `main` أو فتح Pull Request يستهدفه، ويمكن تشغيله يدويًا من تبويب **Actions** باختيار **Windows Build** ثم **Run workflow**.
+يعمل Workflow الخاص ببناء Windows x64 تلقائيًا عند Push إلى فرع `main` أو فتح Pull Request يستهدفه، ويمكن تشغيله يدويًا من تبويب **Actions** باختيار **Windows Build** ثم **Run workflow**.
 
 عند نجاح البناء:
 1. افتح تبويب **Actions** في المستودع.
 2. اختر أحدث عملية **Windows Build** مكتملة بنجاح.
-3. نزّل العنصر **VioletToolBox-win-x64** من قسم Artifacts.
-4. فك ضغط الملف وشغّل `VioletToolBox.exe` مع الاحتفاظ ببقية الملفات.
+3. نزّل العنصر **VioletToolBox-win-x64-self-contained** من قسم Artifacts.
+4. فك ضغط ملف Artifact مرة واحدة، ثم شغّل `VioletToolBox.exe` من داخل المجلد الناتج.
+5. احتفظ بكامل المجلد بجميع ملفاته، ولا تنقل EXE وحده.
 
-ملف البناء التلقائي: [.github/workflows/windows-build.yml](.github/workflows/windows-build.yml).
+يتحقق Workflow من وجود EXE ومكتبات .NET الأساسية وWPF قبل رفع الحزمة. ملف البناء: [windows-build.yml](.github/workflows/windows-build.yml).
 
 ## السلامة والمسؤولية
 
