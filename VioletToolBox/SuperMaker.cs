@@ -345,8 +345,9 @@ namespace OPFlashTool.Services
             if (!metadata.AsSpan().SequenceEqual(plan.MetadataImage))
                 throw new InvalidDataException("بيانات LP metadata في super.img لا تطابق metadata التي تم إنشاؤها.");
 
-            input.Flush();
         }
+
+    }
 
     // --- JSON 数据模型 ---
 
