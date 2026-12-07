@@ -95,6 +95,8 @@ jobs:
             "$root/tools/Install-AndroidPlatformTools.ps1",
             "$root/tools/Fetch-ThirdPartyTools.ps1",
             "$root/licenses/THIRD_PARTY_NOTICES.md",
+            "$root/licenses/source/aria2-1.37.0.tar.gz",
+            "$root/licenses/source/magiskboot_b22b6a4_27002-src.tar.xz",
             "$root/third-party-tools.json"
           )
           $missing = $required | Where-Object { !(Test-Path $_) }
