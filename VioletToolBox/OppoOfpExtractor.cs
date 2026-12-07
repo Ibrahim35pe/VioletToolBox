@@ -91,7 +91,7 @@ internal static class OppoOfpExtractor
         CancellationToken cancellationToken)
     {
         const string password = "flash@realme$50E7F7D847732396F1582CD62DD385ED7ABB0897";
-        using IArchive archive = ArchiveFactory.Open(
+        using IArchive archive = ArchiveFactory.OpenArchive(
             sourcePath,
             new SharpCompress.Readers.ReaderOptions { Password = password });
         var entries = archive.Entries.Where(entry => !entry.IsDirectory).ToList();
