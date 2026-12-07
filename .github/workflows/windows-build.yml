@@ -38,18 +38,10 @@ jobs:
       - name: Publish Windows x64
         run: dotnet publish VioletToolBox/SmartTool.csproj --configuration Release --runtime win-x64 --self-contained false --no-restore --output artifacts/VioletToolBox-win-x64
 
-      - name: Package publish output
-        shell: pwsh
-        run: |
-          if (!(Test-Path "artifacts/VioletToolBox-win-x64/VioletToolBox.exe")) {
-            throw "Publish output does not contain VioletToolBox.exe"
-          }
-          Compress-Archive -Path "artifacts/VioletToolBox-win-x64/*" -DestinationPath "artifacts/VioletToolBox-win-x64.zip" -Force
-
       - name: Upload Windows build
         uses: actions/upload-artifact@v4
         with:
           name: VioletToolBox-win-x64
-          path: artifacts/VioletToolBox-win-x64.zip
+          path: artifacts/VioletToolBox-win-x64/
           if-no-files-found: error
           retention-days: 30
