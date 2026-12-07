@@ -47,8 +47,21 @@ namespace WpfApp1
 
         private string GetPreferredAdbPath()
         {
-            string adbPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "platform-tools", "adb.exe");
-            return File.Exists(adbPath) ? adbPath : "adb";
+            string appAdb = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "platform-tools", "adb.exe");
+            if (File.Exists(appAdb))
+            {
+                return appAdb;
+            }
+
+            string sdkAdb = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Android", "Sdk", "platform-tools", "adb.exe");
+            if (File.Exists(sdkAdb))
+            {
+                return sdkAdb;
+            }
+
+            return "adb";
         }
 
         private void BackupAssistantButton_Click(object sender, RoutedEventArgs e)
