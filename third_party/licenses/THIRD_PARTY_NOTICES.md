@@ -20,4 +20,4 @@ No shared AVB private key is distributed. AVB keys are generated locally per Win
 - aria2 source and release: https://github.com/aria2/aria2/tree/release-1.37.0
 - magiskboot binary and corresponding source archive: https://github.com/deserthouse/magiskboot-build/releases/tag/magiskboot-v27.0.27002-r1
 
-The build artifact includes the magiskboot corresponding source archive under `licenses/source/`, in addition to the GPL-3.0 license text.
+The build artifact includes the exact aria2 1.37.0 source archive under `licenses/source/aria2-1.37.0.tar.gz`, verified against SHA-256 `8e7021c6d5e8f8240c9cc19482e0c8589540836747744724d86bf8af5a21f0e8`, and the corresponding magiskboot source archive under `licenses/source/`, along with the relevant license texts.
