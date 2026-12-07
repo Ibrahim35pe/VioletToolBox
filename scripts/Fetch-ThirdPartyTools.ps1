@@ -54,6 +54,10 @@ try {
     $aria2Version = (& $aria2Exe --version 2>&1 | Out-String).Trim()
     if ($LASTEXITCODE -ne 0 -or $aria2Version -notmatch 'aria2 version 1\.37\.0') { throw "aria2 version check failed: $aria2Version" }
 
+    # aria2 is GPL-2.0-or-later. Include the exact corresponding source archive in the package.
+    $aria2Source = Join-Path $sourceDirectory 'aria2-1.37.0.tar.gz'
+    Get-VerifiedDownload -Uri 'https://github.com/aria2/aria2/releases/download/release-1.37.0/aria2-1.37.0.tar.gz' -Destination $aria2Source -ExpectedSha256 '8e7021c6d5e8f8240c9cc19482e0c8589540836747744724d86bf8af5a21f0e8' -Label 'aria2 corresponding source archive'
+
     $magiskbootExe = Join-Path $OutputDirectory 'magiskboot.exe'
     Get-VerifiedDownload -Uri 'https://github.com/deserthouse/magiskboot-build/releases/download/magiskboot-v27.0.27002-r1/magiskboot.exe' -Destination $magiskbootExe -ExpectedSha256 'd4573d525bd0e6623a0b54944440bfa0dc7f2a447898515042ac27f352375530' -Label 'magiskboot v27.0 canary 27002 build r1'
     $magiskSource = Join-Path $sourceDirectory 'magiskboot_b22b6a4_27002-src.tar.xz'
@@ -69,7 +73,7 @@ try {
         generated_utc = [DateTime]::UtcNow.ToString('o')
         packages = @(
             [ordered]@{ id='scrcpy'; version='5.0.1'; license='Apache-2.0'; source='https://github.com/Genymobile/scrcpy/releases/tag/v5.0.1'; asset='scrcpy-win64-v5.0.1.zip'; sha256='b12a2c4ee8be317422451fc7dcf8ee20a71b5ea7ef9ad73ddd825a25316227a5'; installed_path='platform-tools/scrcpy.exe' },
-            [ordered]@{ id='aria2'; version='1.37.0'; license='GPL-2.0-or-later'; source='https://github.com/aria2/aria2/releases/tag/release-1.37.0'; asset='aria2-1.37.0-win-64bit-build1.zip'; sha256='67d015301eef0b612191212d564c5bb0a14b5b9c4796b76454276a4d28d9b288'; installed_path='exe/aria2c.exe' },
+            [ordered]@{ id='aria2'; version='1.37.0'; license='GPL-2.0-or-later'; source='https://github.com/aria2/aria2/releases/tag/release-1.37.0'; asset='aria2-1.37.0-win-64bit-build1.zip'; sha256='67d015301eef0b612191212d564c5bb0a14b5b9c4796b76454276a4d28d9b288'; installed_path='exe/aria2c.exe'; source_archive='licenses/source/aria2-1.37.0.tar.gz'; source_sha256='8e7021c6d5e8f8240c9cc19482e0c8589540836747744724d86bf8af5a21f0e8' },
             [ordered]@{ id='magiskboot'; version='v27.0-canary-27002-r1'; license='GPL-3.0'; source='https://github.com/deserthouse/magiskboot-build/releases/tag/magiskboot-v27.0.27002-r1'; asset='magiskboot.exe'; sha256='d4573d525bd0e6623a0b54944440bfa0dc7f2a447898515042ac27f352375530'; source_archive='licenses/source/magiskboot_b22b6a4_27002-src.tar.xz'; source_sha256='0fb6c910810b396a924a442df8c370fb6d367086d365367f029aad6d94c60897'; installed_path='magiskboot.exe' }
         )
         android_platform_tools = [ordered]@{ bundled=$false; reason='Google SDK terms restrict redistribution.'; installer='tools/Install-AndroidPlatformTools.ps1'; official_download='https://developer.android.com/tools/releases/platform-tools'; install_location='%LOCALAPPDATA%/Android/Sdk/platform-tools' }
