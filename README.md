@@ -122,59 +122,68 @@ VioletToolBox صندوق أدوات مخصص لمطوري أجهزة Android و�
 
 - Windows 10 أو Windows 11.
 - .NET 8 SDK على جهاز البناء فقط.
-- اتصال بالإنترنت لاستعادة حزم NuGet.
+- اتصال بالإنترنت لاستعادة حزم NuGet وتنزيل الأدوات الخارجية المثبّتة ببصمات SHA-256.
 
 ### البناء المحلي
 
-افتح PowerShell في مجلد المستودع الرئيسي، حيث يوجد الملف `VioletToolBox.sln`، ثم نفّذ:
+افتح PowerShell في جذر المستودع، حيث يوجد الملف `VioletToolBox.sln`، ثم نفّذ:
 
 ```powershell
-dotnet --info
 dotnet restore VioletToolBox.sln --runtime win-x64 -p:SelfContained=true
 dotnet build VioletToolBox.sln --configuration Release --no-restore
-```
-
-### إنشاء نسخة Windows x64 مستقلة
-
-```powershell
 dotnet publish VioletToolBox/SmartTool.csproj --configuration Release --runtime win-x64 --self-contained true -p:SelfContained=true --no-restore --output artifacts/VioletToolBox-win-x64
+./scripts/Fetch-ThirdPartyTools.ps1 -OutputDirectory "artifacts/VioletToolBox-win-x64"
 ```
 
-بعد اكتمال النشر ستجد البرنامج داخل:
-
-```text
-artifacts/VioletToolBox-win-x64/VioletToolBox.exe
-```
-
-هذه النسخة تتضمن .NET Runtime وWPF runtime اللازمين، لذلك لا يحتاج الكمبيوتر المستهدف إلى تثبيت .NET 8 Desktop Runtime مسبقًا. يجب نقل مجلد النشر كاملًا وعدم تشغيل ملف EXE منفردًا أو حذف ملفات DLL والأدوات المساعدة ومجلدات الموارد.
+الملف التنفيذي سيكون `artifacts/VioletToolBox-win-x64/VioletToolBox.exe`. يجب الاحتفاظ بمجلد النشر كاملًا وعدم نقل EXE وحده.
 
 ### البناء التلقائي عبر GitHub Actions
 
-يعمل Workflow الخاص ببناء Windows x64 تلقائيًا عند Push إلى فرع `main` أو فتح Pull Request يستهدفه، ويمكن تشغيله يدويًا من تبويب **Actions** باختيار **Windows Build** ثم **Run workflow**.
+يعمل Workflow الخاص ببناء Windows x64 عند Push إلى فرع `main` أو فتح Pull Request يستهدفه، ويمكن تشغيله يدويًا من تبويب **Actions** باختيار **Windows Build** ثم **Run workflow**.
 
 عند نجاح البناء:
 1. افتح تبويب **Actions** في المستودع.
 2. اختر أحدث عملية **Windows Build** مكتملة بنجاح.
 3. نزّل العنصر **VioletToolBox-win-x64-self-contained** من قسم Artifacts.
-4. فك ضغط ملف Artifact مرة واحدة، ثم شغّل `VioletToolBox.exe` من داخل المجلد الناتج.
+4. فك ضغط الـArtifact مرة واحدة، ثم شغّل `VioletToolBox.exe` من داخل المجلد الناتج.
 5. احتفظ بكامل المجلد بجميع ملفاته، ولا تنقل EXE وحده.
 
-يتحقق Workflow من وجود EXE ومكتبات .NET الأساسية وWPF قبل رفع الحزمة. ملف البناء: [windows-build.yml](.github/workflows/windows-build.yml).
+يتحقق Workflow من ملفات .NET وWPF، ومراجع صور XAML، وأدوات scrcpy وaria2 وmagiskboot وموارد EDL/KernelPatch/LKM، ومن بصمات SHA-256 للأدوات الخارجية قبل رفع الحزمة.
 
-## الأدوات الخارجية المطلوبة لبعض الوظائف
+### تثبيت ADB وFastboot
 
-حزمة Self-contained تتضمن Runtime الخاص بـ .NET وWPF، لكنها لا تعني أن أدوات Android الخارجية كلها مضمّنة. راجع التالي قبل استخدام الوظائف المرتبطة بها:
+Google لا تسمح بإعادة توزيع حزمة SDK Platform-Tools خارج الاستثناءات المحددة في تراخيص المكونات؛ لذلك لا نضمّنها داخل Artifact. بعد فك الضغط، شغّل PowerShell داخل مجلد البرنامج ونفّذ:
 
-| الأداة | الوظائف المرتبطة بها | حالتها في حزمة البناء |
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\Install-AndroidPlatformTools.ps1
+```
+
+اقرأ اتفاقية Google، واكتب `YES` داخل المثبّت فقط بعد الموافقة. يتم التثبيت في `%LOCALAPPDATA%\Android\Sdk\platform-tools` دون صلاحيات Administrator، ويكتشف البرنامج هذا المسار تلقائيًا.
+
+
+## الأدوات الخارجية والجاهزية التشغيلية
+
+| الأداة | الوظيفة | حالة الحزمة |
 |---|---|---|
-| Android SDK Platform-Tools (`adb.exe` و`fastboot.exe`) | الاتصال، نقل الملفات، أوامر ADB وFastboot والفلاش | يلزم وجودها داخل مجلد `platform-tools` بجانب البرنامج أو تثبيتها وإضافتها إلى `PATH` |
-| scrcpy (`scrcpy.exe`) | عرض شاشة الهاتف والتحكم فيه | يلزم وضعه داخل `platform-tools`؛ لا يأتي مع الحزمة الحالية |
-| `magiskboot.exe` | تصحيح صور `boot` و`init_boot` وبعض مسارات ROOT | غير مضمّن حاليًا في مستودع المصدر أو الحزمة |
-| `aria2c.exe` | التنزيل متعدد الاتصالات واستكمال تنزيلات قسم التنزيل | غير مضمّن حاليًا؛ تنزيلات الرجوع إلى إصدار أقدم تحتوي على بديل أحادي الاتصال، لكن قسم التنزيل المعتمد على aria2 لن يعمل |
-| مفاتيح AVB بصيغة PEM | إعادة توقيع صور AVB | يجب توفير المفاتيح المطلوبة داخل `avbtool/tools/pem`. مفاتيح الاختبار ليست مفاتيح الشركة المصنّعة ولا تجعل صورة موقّعة صالحة للإقلاع على جهاز مقفل |
-| أيقونات SVG الستة المشار إليها في `MainWindow.xaml` | أيقونات Qualcomm وROM وDDR وBaseband وNeko وNDM | بعض الصور المشار إليها غير موجودة في المصدر الحالي؛ قد تظهر أماكنها فارغة دون أن يعني ذلك فشل البناء |
+| ADB وFastboot | الاتصال، نقل الملفات، وأوامر Fastboot والفلاش | يثبّتهما المستخدم مباشرة من Google عبر السكربت الرسمي المضمّن؛ لا يعاد توزيع ملفات SDK داخل Artifact |
+| scrcpy 5.0.1 | عرض شاشة الهاتف والتحكم فيه | مضمّن مع ملفات Windows التابعة له وخادم scrcpy |
+| aria2 1.37.0 | التنزيل متعدد الاتصالات واستكمال التنزيلات | مضمّن في `exe/aria2c.exe` |
+| magiskboot | فك/إعادة حزم صور boot في مسارات Magisk المدعومة | مضمّن في جذر مجلد البرنامج مع أرشيف المصدر المطابق |
+| Qualcomm EDL | Sahara وFirehose | تتضمن الحزمة `QSaharaServer.exe` و`fh_loader.exe`؛ تظل الحاجة إلى تعريفات Qualcomm المناسبة مرتبطة بالكمبيوتر والجهاز |
+| KernelPatch وLKM | معالجة صور الإقلاع | مجلدات KernelPatch وLKM_Patch وملفاتها تُفحص قبل رفع Artifact |
+| aapt-arm-pie | استخراج بيانات APK على الجهاز | مضمّن في حزمة النشر |
+| مفاتيح AVB | توقيع صور AVB | تُنشأ مفاتيح RSA محلية لكل مستخدم عند أول استخدام؛ لا توجد مفاتيح خاصة مشتركة داخل التطبيق |
 
-تتضمن الحزمة أدوات EDL (`QSaharaServer.exe` و`fh_loader.exe`) وموارد KernelPatch وLKM. كما يُنسخ `aapt-arm-pie` إلى مجلد النشر لفحص معلومات ملفات APK.
+### فحص الأدوات داخل التطبيق
+
+من الصفحة الرئيسية فعّل **أدوات الفحص الذاتي**. الفحص يختبر وجود الأدوات، ويقرأ إصدارات ADB/Fastboot/scrcpy/aria2 دون تنفيذ أوامر تعديل على الهاتف. إذا كانت ADB/Fastboot ناقصة، سيعرض مكان المثبّت وخطوات تشغيله.
+
+راجع [الدليل الفني العربي للأدوات والتشخيص](docs/TOOLS_AND_DIAGNOSTICS_AR.md) و[إشعارات التراخيص ومصادر الأدوات الخارجية](third_party/licenses/THIRD_PARTY_NOTICES.md).
+
+### ملاحظة عن AVB
+
+المفاتيح التي ينشئها التطبيق مخصصة لاستخدام المستخدم واختباره. إعادة توقيع صورة بمفتاح محلي لا تجعلها موثوقة تلقائيًا لدى Bootloader مقفل، ولا تستبدل مفاتيح الشركة المصنّعة. لا تفلّش صورة قبل فهم سلسلة الثقة وحالة جهازك والتأكد من توافق الصورة.
+
 
 ## السلامة والمسؤولية
 
