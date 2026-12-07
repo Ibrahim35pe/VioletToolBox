@@ -4632,7 +4632,7 @@ namespace WpfApp1
             try
             {
                 string programDirectory = AppDomain.CurrentDomain.BaseDirectory;
-                string fastbootPath = Path.Combine(programDirectory, "platform-tools", "fastboot.exe");
+                string fastbootPath = GetFastbootPath();
                 string command = "devices";
                 
                 ProcessStartInfo startInfo = new ProcessStartInfo
@@ -4675,7 +4675,7 @@ namespace WpfApp1
             {
                 string programDirectory = AppDomain.CurrentDomain.BaseDirectory;
                 // 在FBD模式中使用flash文件夹中的fastboot.exe
-                string fastbootPath = Path.Combine(programDirectory, "platform-tools", "fastboot.exe");
+                string fastbootPath = GetFastbootPath();
                 
                 // 如果flash文件夹中没有fastboot.exe，使用GetFastbootPath方法获取路径
                 if (!File.Exists(fastbootPath))
@@ -5272,7 +5272,7 @@ namespace WpfApp1
             {
                 string programDirectory = AppDomain.CurrentDomain.BaseDirectory;
                 // 在FBD模式中使用flash文件夹中的fastboot.exe
-                string fastbootPath = Path.Combine(programDirectory, "platform-tools", "fastboot.exe");
+                string fastbootPath = GetFastbootPath();
                 
                 // 如果flash文件夹中没有fastboot.exe，使用GetFastbootPath方法获取路径
                 if (!File.Exists(fastbootPath))
@@ -5326,7 +5326,7 @@ namespace WpfApp1
             {
                 string programDirectory = AppDomain.CurrentDomain.BaseDirectory;
                 // 在FBD模式中使用flash文件夹中的fastboot.exe
-                string fastbootPath = Path.Combine(programDirectory, "platform-tools", "fastboot.exe");
+                string fastbootPath = GetFastbootPath();
                 
                 // 如果flash文件夹中没有fastboot.exe，使用GetFastbootPath方法获取路径
                 if (!File.Exists(fastbootPath))
@@ -5379,7 +5379,7 @@ namespace WpfApp1
             try
             {
                 string programDirectory = AppDomain.CurrentDomain.BaseDirectory;
-                string fastbootPath = Path.Combine(programDirectory, "platform-tools", "fastboot.exe");
+                string fastbootPath = GetFastbootPath();
                 string command = $"flash {partitionName} \"{imagePath}\"";
                 fastbootCompleteLog.AppendLine($"[{DateTime.Now:HH:mm:ss}] [FLASH BEGIN] {partitionName} <= \"{imagePath}\"");
                 fastbootCompleteLog.AppendLine($"[{DateTime.Now:HH:mm:ss}] [FASTBOOT CMD] {command}");
@@ -6097,7 +6097,7 @@ namespace WpfApp1
                     "Orange");
 
                 string programDirectory = AppDomain.CurrentDomain.BaseDirectory;
-                string fastbootPath = Path.Combine(programDirectory, "platform-tools", "fastboot.exe");
+                string fastbootPath = GetFastbootPath();
                 
                 if (!File.Exists(fastbootPath))
                 {
@@ -8686,7 +8686,7 @@ namespace WpfApp1
             {
                 string programDirectory = AppDomain.CurrentDomain.BaseDirectory;
                 // 在FBD模式中使用flash文件夹中的fastboot.exe
-                string fastbootPath = Path.Combine(programDirectory, "platform-tools", "fastboot.exe");
+                string fastbootPath = GetFastbootPath();
                 
                 // 如果flash文件夹中没有fastboot.exe，使用GetFastbootPath方法获取路径
                 if (!File.Exists(fastbootPath))
@@ -8792,7 +8792,7 @@ namespace WpfApp1
             try
             {
                 string programDirectory = AppDomain.CurrentDomain.BaseDirectory;
-                string fastbootPath = Path.Combine(programDirectory, "platform-tools", "fastboot.exe");
+                string fastbootPath = GetFastbootPath();
                 string selectedSerial = GetOujiaFlashTargetSerial();
                 bool allOk = true;
 
