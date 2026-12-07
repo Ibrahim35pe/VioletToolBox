@@ -30,13 +30,37 @@ public sealed class FastbootService
 {
     public string ResolveExecutable()
     {
-        string executable = Path.Combine(AppContext.BaseDirectory, "platform-tools", "fastboot.exe");
-        if (!File.Exists(executable))
+        string appDirectory = AppContext.BaseDirectory;
+        string localSdkDirectory = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Android", "Sdk", "platform-tools");
+
+        var candidates = new List<string>
+        {
+            Path.Combine(appDirectory, "platform-tools", "fastboot.exe"),
+            Path.Combine(localSdkDirectory, "fastboot.exe")
+        };
+
+        string pathValue = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+        foreach (string directory in pathValue.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        {
+            string trimmed = directory.Trim().Trim('"');
+            if (!string.IsNullOrWhiteSpace(trimmed))
+            {
+                candidates.Add(Path.Combine(trimmed, "fastboot.exe"));
+            }
+        }
+
+        string? executable = candidates
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .FirstOrDefault(File.Exists);
+        if (string.IsNullOrWhiteSpace(executable))
         {
             throw new FileNotFoundException(
-                "程序组件不完整：缺少 platform-tools\\fastboot.exe，请重新安装或重新解压紫罗兰工具箱",
-                executable);
+                "لم يتم العثور على fastboot.exe. ثبّت Google Android Platform-Tools عبر tools\\Install-AndroidPlatformTools.ps1 أو أضف مجلده إلى PATH.",
+                Path.Combine(localSdkDirectory, "fastboot.exe"));
         }
+
         return executable;
     }
 
